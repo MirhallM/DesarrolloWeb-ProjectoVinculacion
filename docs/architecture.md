@@ -193,6 +193,17 @@ La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** 
 - **Limitación: «sin precio en la lista» y «precio 0» quedan iguales.** El agente los distingue al leer (`--test` informa «Activos sin precio en la lista» y «Activos con precio 0» por separado), pero la API guarda **0.00 en los dos casos** y PostgreSQL no conserva cuál fue. Ninguno de los dos se muestra. En la primera lectura de la tienda (2026-11-24) hubo 120 activos con precio 0 que **no aparecen en el catálogo** hasta que el negocio les ponga precio en la lista 1 de Aspel; al corregirlos, la siguiente sincronización los hace visibles sin hacer nada más.
 - Los productos agotados **sí** se muestran, marcados como agotados (`stock <= 0`); la cantidad nunca se expone.
 
+**Búsqueda y filtros (US-11).** `GET /api/products` acepta, además de `page`, `pageSize`, `sort` y `order`:
+
+| Parámetro | Regla |
+|---|---|
+| `search` | Texto a buscar en `display_name`, sin distinguir mayúsculas ni acentos; cada palabra debe aparecer. Menos de 2 caracteres: se ignora. Más de 100 caracteres o 6 palabras: `400` |
+| `category` | Slug de la categoría. Un slug inexistente responde `400` (`errors.category`); una categoría sin productos visibles, `200` con lista vacía |
+| `available` | `true`: solo disponibles; `false`: solo agotados; omitido: todos. Otro valor: `400` |
+| `sort` | `name`, `price` o `relevance`. Sin `sort`: relevancia si hay búsqueda; si no, `name`. `relevance` sin búsqueda, o con `order=asc`, responde `400` |
+
+`WhereVisible` se aplica siempre antes de los filtros y `totalCount` refleja los filtros. La búsqueda usa `ILIKE` sobre `public.f_unaccent(display_name)`, la misma expresión del índice `ix_products_display_name_search` ([`database-schema.md`](database-schema.md)). En el sitio, los filtros viajan en la URL: `?q=&categoria=&disponibilidad=disponibles|agotados&orden=&pagina=`.
+
 **Alternativas descartadas:**
 
 | Alternativa                                                    | Motivo                                                                                                                           |
