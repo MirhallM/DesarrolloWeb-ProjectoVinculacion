@@ -186,6 +186,294 @@ public sealed class PublicCatalogApiIntegrationTests : IAsyncLifetime
         Assert.Contains(result.Items, p => p.ImageUrl is not null);
     }
 
+    // ---- US-11: búsqueda y filtros ----
+
+    [PostgresFact]
+    public async Task GetProducts_filtra_por_categoria_y_la_pagina_2_trae_los_productos_correctos()
+    {
+        await SeedSearchCatalogAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        var all = await GetAsync("category=lacteos&pageSize=100");
+        Assert.Equal(7, all.TotalCount);
+        Assert.All(all.Items, p => Assert.Equal("lacteos", p.Category.Slug));
+
+        // El totalCount filtrado coincide con el conteo de /api/categories.
+        var categories = await _client!.GetFromJsonAsync<List<PublicCategoryDto>>("/api/categories", JsonOptions, ct);
+        Assert.Equal(all.TotalCount, categories!.Single(c => c.Slug == "lacteos").ProductCount);
+
+        // Página 2 con pageSize=3: exactamente los elementos 4 a 6 del listado completo de la misma categoría.
+        var page2 = await GetAsync("category=lacteos&pageSize=3&page=2");
+        Assert.Equal(7, page2.TotalCount);
+        Assert.Equal(all.Items.Skip(3).Take(3).Select(p => p.Id), page2.Items.Select(p => p.Id));
+
+        // Las categorías se resuelven sin distinguir mayúsculas.
+        Assert.Equal(7, (await GetAsync("category=LACTEOS")).TotalCount);
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_filtra_por_disponibilidad_y_los_dos_filtros_reparten_todo_el_catalogo()
+    {
+        await SeedSearchCatalogAsync();
+
+        var all = await GetAsync("pageSize=100");
+        var available = await GetAsync("available=true&pageSize=100");
+        var soldOut = await GetAsync("available=false&pageSize=100");
+
+        Assert.All(available.Items, p => Assert.True(p.Available));
+        Assert.All(soldOut.Items, p => Assert.False(p.Available));
+        Assert.Equal(available.TotalCount, available.Items.Count);
+        Assert.Equal(all.TotalCount, available.TotalCount + soldOut.TotalCount);
+        Assert.Equal(2, soldOut.TotalCount);
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_busca_sin_distinguir_mayusculas_acentos_ni_orden_de_palabras()
+    {
+        await SeedSearchCatalogAsync();
+
+        var lower = await GetAsync("search=leche&pageSize=100");
+        var upper = await GetAsync("search=LECHE&pageSize=100");
+        Assert.Equal(4, lower.TotalCount);
+        Assert.Equal(lower.Items.Select(p => p.Id), upper.Items.Select(p => p.Id));
+
+        Assert.Contains((await GetAsync("search=azucar")).Items, p => p.Name == "Azúcar Morena 2 lb");
+        Assert.Contains((await GetAsync("search=AZÚCAR")).Items, p => p.Name == "Azúcar Blanca 1 lb");
+        Assert.Contains((await GetAsync("search=limon")).Items, p => p.Name == "Limón Persa");
+
+        // Cada palabra debe aparecer, en cualquier orden.
+        var phrase = await GetAsync("search=entera+leche&pageSize=100");
+        Assert.Equal(["Leche Entera 1 L", "Leche Entera 500 ml"], phrase.Items.Select(p => p.Name).Order().ToArray());
+
+        // Los comodines de ILIKE no actúan como tales: "50%" no encuentra "500 gramos".
+        Assert.Equal(["Descuento 50% Café"], (await GetAsync("search=50%25")).Items.Select(p => p.Name).ToArray());
+        Assert.Empty((await GetAsync("search=a_b")).Items);
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_ignora_busquedas_de_menos_de_2_caracteres_y_rechaza_las_excesivas()
+    {
+        await SeedSearchCatalogAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        var everything = await GetAsync("pageSize=100");
+        foreach (var query in new[] { "search=", "search=%20%20", "search=a" })
+        {
+            var result = await GetAsync($"{query}&pageSize=100");
+            Assert.Equal(everything.TotalCount, result.TotalCount);
+        }
+
+        var tooLong = await _client!.GetAsync($"/api/products?search={new string('a', 101)}", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_con_un_termino_de_1_caracter_dentro_de_una_busqueda_larga_lo_conserva()
+    {
+        await SeedSearchCatalogAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        // "leche 1" exige "leche" Y "1": solo productos de leche con un 1 en el nombre; no es un error.
+        var response = await _client!.GetAsync("/api/products?search=leche+1&pageSize=100", ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = (await response.Content.ReadFromJsonAsync<PagedResult<PublicProductDto>>(JsonOptions, ct))!;
+        Assert.Equal(["Leche Descremada 1 L", "Leche Entera 1 L"], result.Items.Select(p => p.Name).Order().ToArray());
+        Assert.Equal(2, result.TotalCount);
+        Assert.All(result.Items, p => Assert.Contains("1", p.Name));
+
+        // Es un subconjunto de buscar solo "leche": no devuelve productos que no pidió.
+        Assert.True(result.TotalCount < (await GetAsync("search=leche&pageSize=100")).TotalCount);
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_con_categoria_inexistente_responde_400_y_con_categoria_sin_productos_lista_vacia()
+    {
+        await SeedSearchCatalogAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        var missing = await _client!.GetAsync("/api/products?category=no-existe", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal("application/problem+json", missing.Content.Headers.ContentType?.MediaType);
+        using var problem = JsonDocument.Parse(await missing.Content.ReadAsStringAsync(ct));
+        Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("category", out _));
+
+        var empty = await GetAsync("category=snacks");
+        Assert.Equal(0, empty.TotalCount);
+        Assert.Empty(empty.Items);
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_combina_busqueda_categoria_disponibilidad_orden_y_paginacion()
+    {
+        await SeedSearchCatalogAsync();
+
+        var all = await GetAsync("search=lb&category=abarrotes&available=true&sort=price&order=desc&pageSize=100");
+        Assert.True(all.TotalCount >= 3);
+        Assert.All(all.Items, p =>
+        {
+            Assert.Equal("abarrotes", p.Category.Slug);
+            Assert.True(p.Available);
+            Assert.Contains("lb", p.Name, StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.Equal(all.Items.Select(p => p.Price).OrderDescending(), all.Items.Select(p => p.Price));
+
+        var page2 = await GetAsync("search=lb&category=abarrotes&available=true&sort=price&order=desc&pageSize=2&page=2");
+        Assert.Equal(all.TotalCount, page2.TotalCount);
+        Assert.Equal(all.Items.Skip(2).Take(2).Select(p => p.Id), page2.Items.Select(p => p.Id));
+
+        // Una combinación sin coincidencias da 200 con totalCount 0, no un error.
+        Assert.Equal(0, (await GetAsync("search=leche&category=abarrotes")).TotalCount);
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_ordena_por_relevancia_con_busqueda_y_respeta_un_orden_explicito()
+    {
+        await SeedSearchCatalogAsync();
+
+        var byRelevance = (await GetAsync("search=leche&pageSize=100")).Items.Select(p => p.Name).ToList();
+        Assert.True(
+            byRelevance.IndexOf("Leche Entera 1 L") < byRelevance.IndexOf("Dulce de Leche Condensada"),
+            "Un nombre que empieza por la búsqueda y es más corto debe ir antes que uno donde solo la contiene.");
+
+        var explicitRelevance = (await GetAsync("search=leche&sort=relevance&pageSize=100")).Items.Select(p => p.Name);
+        Assert.Equal(byRelevance, explicitRelevance);
+
+        // Con sort=name manda el alfabeto: "Dulce de Leche..." antes que "Leche ...".
+        var byName = (await GetAsync("search=leche&sort=name&pageSize=100")).Items.Select(p => p.Name).ToList();
+        Assert.True(byName.IndexOf("Dulce de Leche Condensada") < byName.IndexOf("Leche Entera 1 L"));
+    }
+
+    [PostgresFact]
+    public async Task GetProducts_nunca_devuelve_productos_ocultos_con_ningun_filtro()
+    {
+        var seed = await SeedSearchCatalogAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        var queries = new[]
+        {
+            "pageSize=100",
+            "search=baja",
+            "search=precio",
+            "search=leche&pageSize=100",
+            "search=azucar&pageSize=100",
+            "category=lacteos&pageSize=100",
+            "category=abarrotes&available=true&pageSize=100",
+            "available=false&pageSize=100",
+            "available=true&pageSize=100",
+        };
+
+        foreach (var query in queries)
+        {
+            var response = await _client!.GetAsync($"/api/products?{query}", ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var raw = await response.Content.ReadAsStringAsync(ct);
+            AssertNoSensitiveFields(raw);
+
+            var result = JsonSerializer.Deserialize<PagedResult<PublicProductDto>>(raw, JsonOptions)!;
+            Assert.DoesNotContain(result.Items, p => seed.HiddenIds.Contains(p.Id));
+        }
+
+        Assert.Empty((await GetAsync("search=baja")).Items);
+        Assert.Empty((await GetAsync("search=sospechoso")).Items);
+    }
+
+    [PostgresFact]
+    public async Task La_busqueda_usa_el_indice_de_trigramas_sin_acentos()
+    {
+        await SeedSearchCatalogAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        await using var db = _database!.CreateContext();
+        await db.Database.OpenConnectionAsync(ct);
+        var connection = db.Database.GetDbConnection();
+
+        // Con tablas diminutas el planificador prefiere el recorrido secuencial; se desactiva (solo en esta
+        // conexión) para comprobar que la expresión de la consulta coincide con la del índice.
+        await using (var set = connection.CreateCommand())
+        {
+            set.CommandText = "SET enable_seqscan = off";
+            await set.ExecuteNonQueryAsync(ct);
+        }
+
+        await using var explain = connection.CreateCommand();
+        explain.CommandText =
+            "EXPLAIN (FORMAT JSON) SELECT id FROM products " +
+            @"WHERE public.f_unaccent(display_name) ILIKE public.f_unaccent('%leche%') ESCAPE '\'";
+        var plan = Convert.ToString(await explain.ExecuteScalarAsync(ct));
+
+        Assert.Contains("ix_products_display_name_search", plan);
+    }
+
+    private async Task<PagedResult<PublicProductDto>> GetAsync(string query)
+    {
+        var result = await _client!.GetFromJsonAsync<PagedResult<PublicProductDto>>(
+            $"/api/products?{query}", JsonOptions, TestContext.Current.CancellationToken);
+        return result!;
+    }
+
+    private async Task<SeedIds> SeedSearchCatalogAsync()
+    {
+        await using var db = _database!.CreateContext();
+        var now = DateTime.UtcNow;
+        var counter = 0;
+
+        var lacteos = new Category { Id = Guid.NewGuid(), Name = "Lácteos", Slug = "lacteos", Position = 1 };
+        var abarrotes = new Category { Id = Guid.NewGuid(), Name = "Abarrotes", Slug = "abarrotes", Position = 2 };
+        var snacks = new Category { Id = Guid.NewGuid(), Name = "Snacks", Slug = "snacks", Position = 3 };
+        db.Categories.AddRange(lacteos, abarrotes, snacks);
+
+        Product Make(Category category, string name, decimal price, decimal stock, bool active = true) => new()
+        {
+            Id = Guid.NewGuid(),
+            Code = $"COD-SECRETO-{++counter:000}",
+            Description = $"DESCR ORIGINAL ASPEL {counter:000}",
+            DisplayName = name,
+            CategoryId = category.Id,
+            PublicPrice = price,
+            Stock = stock,
+            IsActive = active,
+            SyncedAt = now,
+        };
+
+        // 7 lácteos visibles (1 agotado).
+        db.Products.AddRange(
+            Make(lacteos, "Leche Entera 1 L", 45m, 10m),
+            Make(lacteos, "Leche Descremada 1 L", 47m, 4m),
+            Make(lacteos, "Dulce de Leche Condensada", 30m, 8m),
+            Make(lacteos, "Leche Entera 500 ml", 25m, 0m),
+            Make(lacteos, "Yogurt Natural", 18m, 6m),
+            Make(lacteos, "Queso Fresco", 60m, 3m),
+            Make(lacteos, "Crema Ácida", 22m, 2m));
+
+        // 9 abarrotes visibles (1 agotado).
+        db.Products.AddRange(
+            Make(abarrotes, "Azúcar Morena 2 lb", 35m, 9m),
+            Make(abarrotes, "Azúcar Blanca 1 lb", 20m, 0m),
+            Make(abarrotes, "Arroz Blanco 2 lb", 32m, 7m),
+            Make(abarrotes, "Frijol Rojo 1 lb", 28m, 5m),
+            Make(abarrotes, "Aceite Vegetal 1 L", 55m, 12m),
+            Make(abarrotes, "Sal Yodada 1 lb", 12m, 20m),
+            Make(abarrotes, "Descuento 50% Café", 80m, 3m),
+            Make(abarrotes, "Producto 500 gramos", 15m, 3m),
+            Make(abarrotes, "Limón Persa", 5m, 40m));
+
+        // Ocultos: coinciden con búsquedas y categorías, pero no deben aparecer nunca.
+        var hidden = new[]
+        {
+            Make(lacteos, "Leche Dada de Baja", 20m, 5m, active: false),
+            Make(lacteos, "Leche Sin Precio", 0m, 5m),
+            Make(abarrotes, "Azúcar Precio Sospechoso", 100_000m, 5m),
+            Make(abarrotes, "   ", 15m, 5m),
+        };
+        db.Products.AddRange(hidden);
+
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        return new SeedIds(Guid.Empty, Guid.Empty, Guid.Empty, hidden.Select(p => p.Id).ToArray());
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static void AssertNoSensitiveFields(string rawJson)

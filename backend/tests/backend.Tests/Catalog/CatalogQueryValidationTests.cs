@@ -26,6 +26,12 @@ public sealed class CatalogQueryValidationTests : IClassFixture<CatalogQueryVali
     [InlineData("/api/products?sort=")]
     [InlineData("/api/products?order=random")]
     [InlineData("/api/products?order=")]
+    [InlineData("/api/products?available=quizas")]
+    [InlineData("/api/products?search=leche&sort=")]
+    [InlineData("/api/products?sort=relevance")]
+    [InlineData("/api/products?sort=relevance&search=a")]
+    [InlineData("/api/products?sort=relevance&search=leche&order=asc")]
+    [InlineData("/api/products?search=uno+dos+tres+cuatro+cinco+seis+siete")]
     public async Task GetProducts_con_parametros_invalidos_responde_400(string url)
     {
         var response = await _client.GetAsync(url, TestContext.Current.CancellationToken);
