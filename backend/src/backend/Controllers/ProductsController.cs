@@ -17,8 +17,11 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
     /// </summary>
     /// <param name="page">Número de página (>= 1). Por defecto 1.</param>
     /// <param name="pageSize">Cantidad por página (1 a 100). Por defecto 24.</param>
-    /// <param name="sort">Campo de ordenamiento permitido: name (por defecto) o price.</param>
+    /// <param name="sort">name (por defecto sin búsqueda), price o relevance (por defecto con búsqueda).</param>
     /// <param name="order">Dirección de ordenamiento permitida: asc (por defecto) o desc.</param>
+    /// <param name="search">Texto a buscar en el nombre (sin mayúsculas ni acentos; cada palabra debe aparecer). Menos de 2 caracteres se ignora; máximo 100 caracteres y 6 palabras.</param>
+    /// <param name="category">Slug de la categoría. Un slug inexistente responde 400.</param>
+    /// <param name="available">true: solo disponibles; false: solo agotados; omitido: todos.</param>
     [HttpGet]
     [ProducesResponseType<PagedResult<PublicProductDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -27,6 +30,9 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
         [FromQuery] int pageSize = PublicCatalogQueries.DefaultPageSize,
         [FromQuery] string? sort = null,
         [FromQuery] string? order = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? category = null,
+        [FromQuery] bool? available = null,
         CancellationToken ct = default)
     {
         if (page < 1)
@@ -41,19 +47,52 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
                 $"El parámetro 'pageSize' debe estar entre 1 y {PublicCatalogQueries.MaxPageSize}.");
         }
 
-        // Si el cliente envía ?sort= vacío, MVC enlaza null; se distingue de omitir el parámetro usando Request.Query.
-        var effectiveSort = sort ?? (Request.Query.ContainsKey(nameof(sort)) ? string.Empty : "name");
-        var normalizedSort = effectiveSort.Trim().ToLowerInvariant();
-        if (normalizedSort is not ("name" or "price"))
+        if (!CatalogSearch.TryNormalize(search, out var normalizedSearch, out var searchError))
         {
-            ModelState.AddModelError(nameof(sort), "El parámetro 'sort' solo admite 'name' o 'price'.");
+            ModelState.AddModelError(nameof(search), searchError!);
         }
 
-        var effectiveOrder = order ?? (Request.Query.ContainsKey(nameof(order)) ? string.Empty : "asc");
+        // Si el cliente envía ?sort= vacío, MVC enlaza null; se distingue de omitir el parámetro usando Request.Query.
+        // Sin 'sort': relevancia si hay búsqueda; si no, por nombre.
+        var sortOmitted = sort is null && !Request.Query.ContainsKey(nameof(sort));
+        var effectiveSort = sort ?? (sortOmitted ? (normalizedSearch.HasSearch ? "relevance" : "name") : string.Empty);
+        var normalizedSort = effectiveSort.Trim().ToLowerInvariant();
+        if (normalizedSort is not ("name" or "price" or "relevance"))
+        {
+            ModelState.AddModelError(nameof(sort), "El parámetro 'sort' solo admite 'name', 'price' o 'relevance'.");
+        }
+        else if (normalizedSort == "relevance" && !normalizedSearch.HasSearch && ModelState.IsValid)
+        {
+            ModelState.AddModelError(nameof(sort), "El orden 'relevance' requiere un parámetro 'search' de al menos 2 caracteres.");
+        }
+
+        var orderOmitted = order is null && !Request.Query.ContainsKey(nameof(order));
+        var effectiveOrder = order ?? (orderOmitted ? "asc" : string.Empty);
         var normalizedOrder = effectiveOrder.Trim().ToLowerInvariant();
         if (normalizedOrder is not ("asc" or "desc"))
         {
             ModelState.AddModelError(nameof(order), "El parámetro 'order' solo admite 'asc' o 'desc'.");
+        }
+        else if (normalizedSort == "relevance" && !orderOmitted && normalizedOrder != "desc")
+        {
+            ModelState.AddModelError(nameof(order), "El orden 'relevance' solo admite order=desc (o sin 'order').");
+        }
+
+        // Un slug inexistente es un error del cliente (400), no una lista vacía: ver docs/architecture.md.
+        Guid? categoryId = null;
+        if (category is not null && ModelState.IsValid)
+        {
+            var slug = category.Trim().ToLowerInvariant();
+            categoryId = await db.Categories
+                .AsNoTracking()
+                .Where(c => c.Slug == slug)
+                .Select(c => (Guid?)c.Id)
+                .SingleOrDefaultAsync(ct);
+
+            if (categoryId is null)
+            {
+                ModelState.AddModelError(nameof(category), $"No existe la categoría '{slug}'.");
+            }
         }
 
         if (!ModelState.IsValid)
@@ -61,12 +100,15 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        var visibleProducts = db.Products.AsNoTracking().WhereVisible();
+        var visibleProducts = db.Products.AsNoTracking().WhereVisible().ApplyFilters(categoryId, available, normalizedSearch);
 
         var totalCount = await visibleProducts.CountAsync(ct);
 
-        var items = await visibleProducts
-            .ApplyPublicSort(normalizedSort, descending: normalizedOrder == "desc")
+        var sorted = normalizedSort == "relevance"
+            ? visibleProducts.ApplyRelevanceSort(normalizedSearch.Text)
+            : visibleProducts.ApplyPublicSort(normalizedSort, descending: normalizedOrder == "desc");
+
+        var items = await sorted
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ProjectToPublicDto(db.ProductImages.AsNoTracking())

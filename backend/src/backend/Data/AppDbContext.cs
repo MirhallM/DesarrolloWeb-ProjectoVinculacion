@@ -1,3 +1,4 @@
+using backend.Catalog;
 using backend.Data.Entities;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -53,6 +54,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
         // Búsqueda por similitud de texto (nombre para mostrar de productos).
         builder.HasPostgresExtension("pg_trgm");
+
+        // Búsqueda sin acentos: la extensión y la función inmutable public.f_unaccent se crean en la migración
+        // AddUnaccentSearch (EF no modela el índice por expresión, que también vive solo en esa migración).
+        builder.HasPostgresExtension("unaccent");
+        ConfigureSearchFunctions(builder);
 
         ConfigureIdentity(builder);
         ConfigureCategories(builder);
@@ -198,6 +204,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         });
     }
 
+    private static void ConfigureSearchFunctions(ModelBuilder builder)
+    {
+        builder.HasDbFunction(typeof(CatalogSearch).GetMethod(nameof(CatalogSearch.Unaccent), [typeof(string)])!)
+            .HasSchema("public")
+            .HasName("f_unaccent");
+
+        builder.HasDbFunction(typeof(CatalogSearch).GetMethod(nameof(CatalogSearch.Similarity), [typeof(string), typeof(string)])!)
+            .HasName("similarity");
+    }
+
     private static void ConfigureProducts(ModelBuilder builder)
     {
         builder.Entity<Product>(product =>
@@ -222,10 +238,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             product.HasIndex(p => p.Code).IsUnique();
             product.HasIndex(p => new { p.IsActive, p.CategoryId });
 
-            // Índice GIN con trigramas para buscar por nombre para mostrar.
-            product.HasIndex(p => p.DisplayName)
-                .HasMethod("gin")
-                .HasOperators("gin_trgm_ops");
+            // El índice de búsqueda por nombre es GIN con trigramas sobre public.f_unaccent(display_name),
+            // ix_products_display_name_search. EF no puede declarar índices por expresión: se crea en la migración
+            // AddUnaccentSearch y la consulta pública usa la misma expresión (CatalogSearch.Unaccent).
 
             product.HasOne(p => p.Category)
                 .WithMany()

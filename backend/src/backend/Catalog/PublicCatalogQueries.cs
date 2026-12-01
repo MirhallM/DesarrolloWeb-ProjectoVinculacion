@@ -1,4 +1,5 @@
 using backend.Data.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Catalog;
 
@@ -24,6 +25,51 @@ public static class PublicCatalogQueries
             && p.PublicPrice > 0m
             && p.PublicPrice < MaxPublicPrice
             && p.DisplayName.Trim() != "");
+
+    /// <summary>
+    /// Aplica los filtros de US-11 sobre una consulta que ya pasó por <see cref="WhereVisible"/>.
+    /// La búsqueda exige que cada palabra aparezca en el nombre, sin distinguir mayúsculas ni acentos, con la misma
+    /// expresión del índice ix_products_display_name_search (GIN de trigramas sobre public.f_unaccent(display_name)).
+    /// </summary>
+    public static IQueryable<Product> ApplyFilters(
+        this IQueryable<Product> products,
+        Guid? categoryId,
+        bool? available,
+        NormalizedSearch search)
+    {
+        if (categoryId is { } id)
+        {
+            products = products.Where(p => p.CategoryId == id);
+        }
+
+        if (available is true)
+        {
+            products = products.Where(p => p.Stock > 0m);
+        }
+        else if (available is false)
+        {
+            products = products.Where(p => p.Stock <= 0m);
+        }
+
+        foreach (var term in search.Terms)
+        {
+            var pattern = CatalogSearch.ToContainsPattern(term);
+            products = products.Where(p =>
+                EF.Functions.ILike(CatalogSearch.Unaccent(p.DisplayName), CatalogSearch.Unaccent(pattern), "\\"));
+        }
+
+        return products;
+    }
+
+    /// <summary>
+    /// Ordena por relevancia: similitud de trigramas (pg_trgm) entre la búsqueda y el nombre, con desempate por nombre.
+    /// </summary>
+    public static IQueryable<Product> ApplyRelevanceSort(this IQueryable<Product> products, string searchText) =>
+        products
+            .OrderByDescending(p => CatalogSearch.Similarity(
+                CatalogSearch.Unaccent(searchText), CatalogSearch.Unaccent(p.DisplayName)))
+            .ThenBy(p => p.DisplayName)
+            .ThenBy(p => p.Id);
 
     /// <summary>
     /// Aplica el ordenamiento cerrado permitido por US-08 (name o price, asc o desc)

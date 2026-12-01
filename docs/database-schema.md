@@ -212,7 +212,8 @@ Copia sincronizada del catálogo de Aspel SAE. Solo la modifica el proceso de si
 - Único sobre `code`.
 - `(is_active, category_id)`, para los filtros del catálogo.
 - `category_id`, creado por EF Core para la llave foránea.
-- GIN con `pg_trgm` sobre `display_name`, para la búsqueda por nombre. Hay que confirmar que la extensión esté disponible en la base de datos de Railway.
+- `ix_products_display_name_search`: GIN con `pg_trgm` sobre `public.f_unaccent(display_name)`, para la búsqueda por nombre sin mayúsculas ni acentos (US-11). Usa las extensiones `pg_trgm` y `unaccent` y la función `public.f_unaccent(text)`, un envoltorio `IMMUTABLE` de `unaccent()` (que es `STABLE` y PostgreSQL no permite en un índice). EF Core no puede declarar índices por expresión: el índice, la función y la extensión se crean en la migración `AddUnaccentSearch`, y la consulta pública usa exactamente la misma expresión. Con palabras de 2 caracteres el índice no ayuda y PostgreSQL recorre la tabla (unos 40 ms con ~18 500 productos, medido en local); con 3 o más lo usa.
+  - **Si se actualiza la extensión `unaccent`, ejecutar `REINDEX INDEX ix_products_display_name_search;`.** Como `f_unaccent` se declara `IMMUTABLE`, PostgreSQL guardó en el índice el resultado de la versión anterior del diccionario y no lo recalcula solo: tras el cambio, el índice y la consulta podrían disentir y la búsqueda dejaría de encontrar productos.
 
 Visibilidad: `is_active = true` y `public_price > 0`. Los productos visibles con `stock > 0` se muestran como Disponible y los demás como Agotado. El detalle está en [`business-rules.md`](business-rules.md).
 
@@ -398,4 +399,4 @@ Nunca se edita una migración que ya está en `main`; se crea una nueva.
 
 ## 7. Pendientes
 
-- Confirmar que `pg_trgm` se puede activar en PostgreSQL de Railway (es una extensión de confianza desde PostgreSQL 13).
+- Confirmar que `pg_trgm` y `unaccent` se pueden activar en PostgreSQL de Railway (son extensiones de confianza desde PostgreSQL 13).

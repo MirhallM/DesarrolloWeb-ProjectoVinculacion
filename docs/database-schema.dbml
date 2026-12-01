@@ -104,7 +104,7 @@ Table products {
     category_id
   }
 
-  Note: 'Solo la modifica la sincronización. Índice GIN con pg_trgm sobre display_name (se define en la migración).'
+  Note: 'Solo la modifica la sincronización. Índice GIN con pg_trgm sobre public.f_unaccent(display_name), ix_products_display_name_search (se define en la migración AddUnaccentSearch).'
 }
 
 Table categories {
