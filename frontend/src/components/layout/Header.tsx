@@ -16,6 +16,7 @@ import {
   X,
 } from "@/components/ui/Icons";
 import { Logo } from "@/components/ui/Logo";
+import { sanitizeQuery } from "@/lib/catalog-url";
 import { useStore } from "@/lib/store";
 
 const normalize = (p: string | null) => (p ?? "/").replace(/(.)\/$/, "$1");
@@ -60,7 +61,9 @@ export function Header() {
 
   const onSearch = (value: string) => {
     setQuery(value);
-    if (!isCatalogRoute) router.push("/catalogo");
+    // Fuera del catálogo, la búsqueda viaja en la URL: el catálogo la lee en el servidor.
+    const q = sanitizeQuery(value);
+    if (!isCatalogRoute && q) router.push(`/catalogo?q=${encodeURIComponent(q)}`);
   };
 
   const askLoginForFavorites = () => {

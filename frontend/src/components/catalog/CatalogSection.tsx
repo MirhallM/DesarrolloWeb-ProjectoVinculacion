@@ -3,15 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SlidersHorizontal } from "@/components/ui/Icons";
 import { ApiError } from "@/lib/api";
-import { DEFAULT_PAGE_SIZE, getCategories, getProducts } from "@/lib/catalog";
+import { getCategories, getProducts, isCategoryMissing } from "@/lib/catalog";
+import {
+  buildCatalogSearchParams,
+  countActiveFilters,
+  DEFAULT_FILTERS,
+  filtersToQueryParams,
+  hasEffectiveSearch,
+  parseCatalogSearchParams,
+  sanitizeQuery,
+  type AvailabilityFilter,
+  type CatalogFilters,
+  type CatalogSortOption,
+} from "@/lib/catalog-url";
 import { useStore } from "@/lib/store";
-import type {
-  PagedResult,
-  ProductSortField,
-  PublicCategory,
-  PublicProduct,
-  SortDirection,
-} from "@/types";
+import type { PagedResult, PublicCategory, PublicProduct } from "@/types";
 import {
   CatalogEmptyState,
   CatalogErrorState,
@@ -22,40 +28,47 @@ import { HeroBanner } from "./HeroBanner";
 import { Pagination } from "./Pagination";
 import { ProductCard } from "./ProductCard";
 
-type SortOption = `${ProductSortField}-${SortDirection}`;
+/** Espera tras la última tecla antes de consultar la API. */
+const SEARCH_DEBOUNCE_MS = 300;
 
-const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+const SORT_OPTIONS: { value: CatalogSortOption; label: string }[] = [
   { value: "name-asc", label: "Nombre A–Z" },
   { value: "name-desc", label: "Nombre Z–A" },
   { value: "price-asc", label: "Precio: menor a mayor" },
   { value: "price-desc", label: "Precio: mayor a menor" },
 ];
 
+const CATALOG_PATHS = new Set(["/", "/catalogo"]);
+
 export interface CatalogSectionProps {
-  /** Página inicial obtenida en el servidor desde GET /api/products. */
+  /** Página inicial obtenida en el servidor desde GET /api/products (ya con los filtros de la URL). */
   initialData: PagedResult<PublicProduct> | null;
   /** Categorías obtenidas en el servidor desde GET /api/categories. */
   initialCategories?: PublicCategory[];
   /** Mensaje de error inicial si falló la carga SSR (no rompe la página). */
   initialError?: string | null;
+  /** La URL trae un slug de categoría que ya no existe (la API respondió 400). */
+  initialCategoryMissing?: boolean;
+  /** Filtros leídos de la URL en el servidor. */
+  initialFilters?: CatalogFilters;
 }
 
-function parseSort(option: SortOption): {
-  sort: ProductSortField;
-  order: SortDirection;
-} {
-  const [sort, order] = option.split("-") as [ProductSortField, SortDirection];
-  return { sort, order };
+/** Orden que aplica la API cuando la URL no trae `orden`. */
+function defaultSort(filters: CatalogFilters): CatalogSortOption {
+  return hasEffectiveSearch(filters.q) ? "relevance" : "name-asc";
 }
 
 /**
  * Vista principal del catálogo público conectada a GET /api/products y GET /api/categories.
- * Conserva el diseño completo de Figma (HeroBanner, FilterSidebar con categorías reales, buscador y favoritos).
+ * La búsqueda, la categoría, la disponibilidad, el orden y la página se aplican en la API (nunca en el navegador)
+ * y viven en la URL, de modo que recargar, compartir el enlace y el botón Atrás conservan el estado.
  */
 export function CatalogSection({
   initialData,
   initialCategories = [],
   initialError = null,
+  initialCategoryMissing = false,
+  initialFilters = DEFAULT_FILTERS,
 }: CatalogSectionProps) {
   const {
     user,
@@ -66,23 +79,36 @@ export function CatalogSection({
     setQuery,
   } = useStore();
 
+  const [filters, setFilters] = useState<CatalogFilters>(initialFilters);
   const [data, setData] = useState<PagedResult<PublicProduct> | null>(
     initialData
   );
   const [categories, setCategories] =
     useState<PublicCategory[]>(initialCategories);
-  const [page, setPage] = useState<number>(initialData?.page ?? 1);
-  const [sortOption, setSortOption] = useState<SortOption>("name-asc");
-  const [selectedCategorySlug, setSelectedCategorySlug] = useState<
-    string | null
-  >(null);
-  const [inStockOnly, setInStockOnly] = useState(false);
+  const [categoryMissing, setCategoryMissing] = useState(
+    initialCategoryMissing
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(initialError);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
+  const requestKey = useMemo(
+    () => JSON.stringify(filtersToQueryParams(filters)),
+    [filters]
+  );
+
+  // Clave de la consulta que originó lo que se muestra: evita volver a pedir lo que el servidor ya trajo.
+  const loadedKeyRef = useRef<string | null>(
+    initialData || initialCategoryMissing ? requestKey : null
+  );
   const abortRef = useRef<AbortController | null>(null);
+  const filtersRef = useRef(filters);
   const sectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
 
   useEffect(() => {
     return () => abortRef.current?.abort();
@@ -90,104 +116,171 @@ export function CatalogSection({
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
-  const loadPage = useCallback(
-    async (
-      targetPage: number,
-      targetSort: SortOption,
-      scrollToTop = false
-    ) => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-
-      const { sort, order } = parseSort(targetSort);
-      setLoading(true);
-      setError(null);
-
-      try {
-        const [productsResult, categoriesResult] = await Promise.all([
-          getProducts(
-            {
-              page: targetPage,
-              pageSize: DEFAULT_PAGE_SIZE,
-              sort,
-              order,
-            },
-            { signal: controller.signal }
-          ),
-          categories.length === 0
-            ? getCategories({ signal: controller.signal }).catch(() => [])
-            : Promise.resolve(categories),
-        ]);
-
-        setData(productsResult);
-        setPage(productsResult.page);
-        if (categories.length === 0 && categoriesResult.length > 0) {
-          setCategories(categoriesResult);
-        }
-
-        if (scrollToTop) {
-          sectionRef.current?.scrollIntoView({
-            behavior: "smooth",
-            block: "start",
-          });
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          return;
-        }
-        const message =
-          err instanceof ApiError
-            ? err.message
-            : "Ocurrió un error inesperado al consultar los productos.";
-        setError(message);
-      } finally {
-        if (abortRef.current === controller) {
-          setLoading(false);
-        }
+  /** Aplica los filtros y actualiza la URL: push crea una entrada de historial; replace, no. */
+  const commit = useCallback(
+    (next: CatalogFilters, mode: "push" | "replace") => {
+      setFilters(next);
+      const qs = buildCatalogSearchParams(next).toString();
+      const url = `${window.location.pathname}${qs ? `?${qs}` : ""}`;
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (url === current) return;
+      if (mode === "push") {
+        window.history.pushState(null, "", url);
+      } else {
+        window.history.replaceState(null, "", url);
       }
     },
-    [categories]
+    []
   );
 
-  const handleSortChange = (nextSort: SortOption) => {
-    setSortOption(nextSort);
-    void loadPage(1, nextSort);
-  };
+  // La URL manda: al abrir la página, el buscador del encabezado muestra la búsqueda de la URL.
+  useEffect(() => {
+    setQuery(initialFilters.q);
+    // Solo al montar: después, el buscador manda y la URL se actualiza con el debounce.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const handlePageChange = (nextPage: number) => {
-    void loadPage(nextPage, sortOption, true);
-  };
+  // Categorías de respaldo si la carga del servidor no las trajo.
+  useEffect(() => {
+    if (initialCategories.length > 0) return;
+    const controller = new AbortController();
+    getCategories({ signal: controller.signal })
+      .then(setCategories)
+      .catch(() => undefined);
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const rawItems = useMemo(() => data?.items ?? [], [data]);
-  const totalCount = data?.totalCount ?? 0;
-  const pageSize = data?.pageSize ?? DEFAULT_PAGE_SIZE;
+  // Una única consulta a la API cada vez que cambia algo; la anterior se cancela.
+  useEffect(() => {
+    if (loadedKeyRef.current === requestKey) return;
 
-  const filteredItems = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rawItems.filter(
-      (p) =>
-        (!selectedCategorySlug || p.category.slug === selectedCategorySlug) &&
-        (!inStockOnly || p.available) &&
-        (!q || p.name.toLowerCase().includes(q))
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+    setCategoryMissing(false);
+
+    getProducts(JSON.parse(requestKey), { signal: controller.signal })
+      .then((result) => {
+        loadedKeyRef.current = requestKey;
+        setData(result);
+
+        // Una página mayor que la última (por ejemplo ?pagina=999) pasa a la última página.
+        const lastPage = Math.max(1, Math.ceil(result.totalCount / result.pageSize));
+        const current = filtersRef.current;
+        if (result.totalCount > 0 && current.page > lastPage) {
+          commit({ ...current, page: lastPage }, "replace");
+        }
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (isCategoryMissing(err)) {
+          loadedKeyRef.current = requestKey;
+          setData(null);
+          setCategoryMissing(true);
+          return;
+        }
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Ocurrió un error inesperado al consultar los productos."
+        );
+      })
+      .finally(() => {
+        if (abortRef.current === controller) setLoading(false);
+      });
+  }, [requestKey, reloadNonce, commit]);
+
+  // Búsqueda con debounce: escribe `q` en la URL (sin crear entradas de historial) y vuelve a la página 1.
+  useEffect(() => {
+    const q = sanitizeQuery(query);
+    if (q === filtersRef.current.q) return;
+
+    const timer = setTimeout(() => {
+      const current = filtersRef.current;
+      if (q === current.q) return;
+      commit(
+        {
+          ...current,
+          q,
+          page: 1,
+          sort:
+            current.sort === "relevance" && !hasEffectiveSearch(q)
+              ? null
+              : current.sort,
+        },
+        "replace"
+      );
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [query, commit]);
+
+  // Botón Atrás / Adelante: los filtros se leen de la URL.
+  useEffect(() => {
+    const onPopState = () => {
+      const path = window.location.pathname.replace(/(.)\/$/, "$1");
+      if (!CATALOG_PATHS.has(path)) return;
+      const next = parseCatalogSearchParams(
+        new URLSearchParams(window.location.search)
+      );
+      setFilters(next);
+      setQuery(next.q);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [setQuery]);
+
+  const scrollToTop = () =>
+    sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const handleCategoryChange = (slug: string | null) =>
+    commit({ ...filters, category: slug, page: 1 }, "push");
+
+  const handleAvailabilityChange = (availability: AvailabilityFilter) =>
+    commit({ ...filters, availability, page: 1 }, "push");
+
+  const handleSortChange = (option: CatalogSortOption) =>
+    commit(
+      {
+        ...filters,
+        sort: option === defaultSort(filters) ? null : option,
+        page: 1,
+      },
+      "push"
     );
-  }, [rawItems, selectedCategorySlug, inStockOnly, query]);
+
+  const handlePageChange = (page: number) => {
+    commit({ ...filters, page }, "push");
+    scrollToTop();
+  };
+
+  const resetFilters = () =>
+    commit({ ...filters, category: null, availability: "all", page: 1 }, "push");
+
+  const resetAll = () => {
+    setQuery("");
+    commit(DEFAULT_FILTERS, "push");
+  };
+
+  const items = data?.items ?? [];
+  const totalCount = data?.totalCount ?? 0;
+
+  const searching = hasEffectiveSearch(filters.q);
+  const activeFilters = countActiveFilters(filters);
+  const hasAnyFilterOrQuery = searching || activeFilters > 0;
 
   const selectedCategoryName = useMemo(
-    () =>
-      categories.find((c) => c.slug === selectedCategorySlug)?.name ?? null,
-    [categories, selectedCategorySlug]
+    () => categories.find((c) => c.slug === filters.category)?.name ?? null,
+    [categories, filters.category]
   );
 
-  const activeFilters =
-    Number(Boolean(selectedCategorySlug)) + Number(inStockOnly);
-  const hasAnyFilterOrQuery = Boolean(query.trim()) || activeFilters > 0;
-
-  const resetAllFilters = () => {
-    setQuery("");
-    setSelectedCategorySlug(null);
-    setInStockOnly(false);
-  };
+  const sortOptions = searching
+    ? [{ value: "relevance" as const, label: "Más relevantes" }, ...SORT_OPTIONS]
+    : SORT_OPTIONS;
 
   const onHeart = (product: PublicProduct) =>
     user
@@ -207,16 +300,12 @@ export function CatalogSection({
       >
         <FilterSidebar
           categories={categories}
-          totalCount={totalCount}
-          selectedSlug={selectedCategorySlug}
-          onSelect={setSelectedCategorySlug}
-          inStockOnly={inStockOnly}
-          onInStockOnlyChange={setInStockOnly}
-          resultCount={filteredItems.length}
-          onReset={() => {
-            setSelectedCategorySlug(null);
-            setInStockOnly(false);
-          }}
+          selectedSlug={filters.category}
+          onSelect={handleCategoryChange}
+          availability={filters.availability}
+          onAvailabilityChange={handleAvailabilityChange}
+          resultCount={totalCount}
+          onReset={resetFilters}
           open={drawerOpen}
           onClose={closeDrawer}
         />
@@ -232,8 +321,8 @@ export function CatalogSection({
                 id="grid-title"
                 className="truncate text-2xl font-extrabold tracking-tight text-ink"
               >
-                {query
-                  ? `Resultados para “${query}”`
+                {searching
+                  ? `Resultados para “${filters.q}”`
                   : (selectedCategoryName ?? "Todos los productos")}
               </h2>
               <p className="mt-1 text-sm text-muted">
@@ -241,10 +330,8 @@ export function CatalogSection({
                   ? "Consultando catálogo..."
                   : error
                     ? "No fue posible obtener el catálogo."
-                    : hasAnyFilterOrQuery
-                      ? `${filteredItems.length} ${
-                          filteredItems.length === 1 ? "producto" : "productos"
-                        }`
+                    : categoryMissing
+                      ? "Categoría no disponible."
                       : `${totalCount} ${
                           totalCount === 1 ? "producto" : "productos"
                         }`}
@@ -271,15 +358,15 @@ export function CatalogSection({
               <label className="ml-auto flex items-center gap-2 text-sm text-muted">
                 <span className="hidden sm:inline">Ordenar por</span>
                 <select
-                  value={sortOption}
+                  value={filters.sort ?? defaultSort(filters)}
                   onChange={(e) =>
-                    handleSortChange(e.target.value as SortOption)
+                    handleSortChange(e.target.value as CatalogSortOption)
                   }
                   aria-label="Ordenar productos por"
                   disabled={loading}
                   className="h-10 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 disabled:opacity-50"
                 >
-                  {SORT_OPTIONS.map((option) => (
+                  {sortOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -291,15 +378,25 @@ export function CatalogSection({
 
           {loading ? (
             <CatalogLoadingSkeleton count={8} />
+          ) : categoryMissing ? (
+            <CatalogEmptyState
+              hasActiveFilters
+              title="Esa categoría ya no existe"
+              description="El enlace usa una categoría que ya no está disponible. Limpia los filtros para ver todo el catálogo."
+              onResetFilters={resetAll}
+            />
           ) : error ? (
             <CatalogErrorState
               message={error}
-              onRetry={() => void loadPage(page, sortOption)}
+              onRetry={() => {
+                loadedKeyRef.current = null;
+                setReloadNonce((n) => n + 1);
+              }}
             />
-          ) : filteredItems.length > 0 ? (
+          ) : items.length > 0 ? (
             <>
               <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {filteredItems.map((product, index) => (
+                {items.map((product, index) => (
                   <ProductCard
                     key={product.id}
                     product={product}
@@ -312,8 +409,8 @@ export function CatalogSection({
               </div>
 
               <Pagination
-                page={page}
-                pageSize={pageSize}
+                page={data?.page ?? filters.page}
+                pageSize={data?.pageSize ?? 24}
                 totalCount={totalCount}
                 disabled={loading}
                 onPageChange={handlePageChange}
@@ -322,7 +419,7 @@ export function CatalogSection({
           ) : (
             <CatalogEmptyState
               hasActiveFilters={hasAnyFilterOrQuery}
-              onResetFilters={resetAllFilters}
+              onResetFilters={resetAll}
             />
           )}
         </section>

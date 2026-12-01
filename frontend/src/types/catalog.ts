@@ -34,14 +34,21 @@ export interface PagedResult<T> {
   totalCount: number;
 }
 
-export type ProductSortField = "name" | "price";
+export type ProductSortField = "name" | "price" | "relevance";
 export type SortDirection = "asc" | "desc";
 
+/** Parámetros de GET /api/products. Si se omiten sort/order, la API ordena por relevancia (con búsqueda) o por nombre. */
 export interface CatalogQueryParams {
   page?: number;
   pageSize?: number;
   sort?: ProductSortField;
   order?: SortDirection;
+  /** Texto a buscar en el nombre. La API ignora los de menos de 2 caracteres. */
+  search?: string;
+  /** Slug de la categoría. */
+  category?: string;
+  /** true: solo disponibles; false: solo agotados; omitido: todos. */
+  available?: boolean;
 }
 
 export interface ProblemDetails {

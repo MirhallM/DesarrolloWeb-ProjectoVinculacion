@@ -111,6 +111,10 @@ export function CatalogErrorState({
 interface CatalogEmptyStateProps {
   hasActiveFilters?: boolean;
   onResetFilters?: () => void;
+  /** Reemplaza el título predeterminado (por ejemplo, cuando la categoría de la URL ya no existe). */
+  title?: string;
+  /** Reemplaza la descripción predeterminada. */
+  description?: string;
 }
 
 /**
@@ -119,6 +123,8 @@ interface CatalogEmptyStateProps {
 export function CatalogEmptyState({
   hasActiveFilters = false,
   onResetFilters,
+  title,
+  description,
 }: CatalogEmptyStateProps) {
   return (
     <div
@@ -144,14 +150,16 @@ export function CatalogEmptyState({
         </svg>
       </div>
       <p className="mt-4 text-lg font-bold text-ink">
-        {hasActiveFilters
-          ? "No encontramos productos"
-          : "Catálogo sin productos disponibles"}
+        {title ??
+          (hasActiveFilters
+            ? "No encontramos productos"
+            : "Catálogo sin productos disponibles")}
       </p>
       <p className="mt-1 max-w-sm text-sm text-muted">
-        {hasActiveFilters
-          ? "Prueba buscando con otro nombre o limpia los filtros seleccionados."
-          : "En este momento no hay productos publicados en el catálogo. Vuelve a consultar pronto."}
+        {description ??
+          (hasActiveFilters
+            ? "Prueba buscando con otro nombre o limpia los filtros seleccionados."
+            : "En este momento no hay productos publicados en el catálogo. Vuelve a consultar pronto.")}
       </p>
       {hasActiveFilters && onResetFilters && (
         <button

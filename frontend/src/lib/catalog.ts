@@ -18,8 +18,14 @@ export async function getProducts(
   const searchParams = new URLSearchParams();
   searchParams.set("page", String(params.page ?? 1));
   searchParams.set("pageSize", String(params.pageSize ?? DEFAULT_PAGE_SIZE));
-  searchParams.set("sort", params.sort ?? "name");
-  searchParams.set("order", params.order ?? "asc");
+  // sort y order solo se envían si se piden: sin ellos la API ordena por relevancia (con búsqueda) o por nombre.
+  if (params.sort) searchParams.set("sort", params.sort);
+  if (params.order) searchParams.set("order", params.order);
+  if (params.search) searchParams.set("search", params.search);
+  if (params.category) searchParams.set("category", params.category);
+  if (params.available !== undefined) {
+    searchParams.set("available", String(params.available));
+  }
 
   return apiFetch<PagedResult<PublicProduct>>(
     `/products?${searchParams.toString()}`,
@@ -65,18 +71,33 @@ export async function getInitialCatalogPage(
   data: PagedResult<PublicProduct> | null;
   categories: PublicCategory[];
   error: string | null;
+  /** true si la API respondió 400 porque el slug de categoría de la URL ya no existe. */
+  categoryMissing: boolean;
 }> {
   try {
     const [data, categories] = await Promise.all([
       getProducts(params),
       getCategories().catch(() => []),
     ]);
-    return { data, categories, error: null };
+    return { data, categories, error: null, categoryMissing: false };
   } catch (err) {
+    if (err instanceof ApiError && isCategoryMissing(err)) {
+      const categories = await getCategories().catch(() => []);
+      return { data: null, categories, error: null, categoryMissing: true };
+    }
     const message =
       err instanceof ApiError
         ? err.message
         : "No fue posible conectar con el catálogo en este momento.";
-    return { data: null, categories: [], error: message };
+    return { data: null, categories: [], error: message, categoryMissing: false };
   }
+}
+
+/** Un 400 con errors.category significa que el slug de la URL no existe (por ejemplo, un enlace viejo). */
+export function isCategoryMissing(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    err.status === 400 &&
+    Boolean(err.errors && "category" in err.errors)
+  );
 }

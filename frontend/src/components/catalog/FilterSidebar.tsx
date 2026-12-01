@@ -2,15 +2,22 @@
 
 import { useEffect } from "react";
 import { SlidersHorizontal, X } from "@/components/ui/Icons";
+import type { AvailabilityFilter } from "@/lib/catalog-url";
 import type { PublicCategory } from "@/types";
+
+const AVAILABILITY_OPTIONS: { value: AvailabilityFilter; label: string }[] = [
+  { value: "all", label: "Todos" },
+  { value: "available", label: "Disponibles" },
+  { value: "soldout", label: "Agotados" },
+];
 
 interface FilterSidebarProps {
   categories: PublicCategory[];
-  totalCount: number;
   selectedSlug: string | null;
   onSelect: (slug: string | null) => void;
-  inStockOnly: boolean;
-  onInStockOnlyChange: (value: boolean) => void;
+  availability: AvailabilityFilter;
+  onAvailabilityChange: (value: AvailabilityFilter) => void;
+  /** Total de productos con los filtros actuales (el que devuelve la API). */
   resultCount: number;
   onReset: () => void;
   open: boolean;
@@ -24,11 +31,10 @@ interface FilterSidebarProps {
  */
 export function FilterSidebar({
   categories,
-  totalCount,
   selectedSlug,
   onSelect,
-  inStockOnly,
-  onInStockOnlyChange,
+  availability,
+  onAvailabilityChange,
   resultCount,
   onReset,
   open,
@@ -89,7 +95,6 @@ export function FilterSidebar({
           <ul className="mt-3 flex flex-col gap-0.5 lg:max-h-[420px] lg:overflow-y-auto lg:pr-1">
             <CategoryItem
               label="Todos los productos"
-              count={totalCount}
               active={!selectedSlug}
               onClick={() => onSelect(null)}
             />
@@ -97,7 +102,6 @@ export function FilterSidebar({
               <CategoryItem
                 key={c.slug}
                 label={c.name}
-                count={c.productCount}
                 active={selectedSlug === c.slug}
                 onClick={() => onSelect(c.slug)}
               />
@@ -108,15 +112,28 @@ export function FilterSidebar({
             <p className="text-xs font-bold tracking-[0.12em] text-muted uppercase">
               Disponibilidad
             </p>
-            <label className="mt-3 flex cursor-pointer items-center gap-3 rounded-lg py-1 text-sm font-medium text-ink-soft focus-within:ring-2 focus-within:ring-brand">
-              <input
-                type="checkbox"
-                checked={inStockOnly}
-                onChange={(e) => onInStockOnlyChange(e.target.checked)}
-                className="size-4 rounded accent-brand focus:outline-none"
-              />
-              Mostrar solo disponibles
-            </label>
+            <div
+              role="radiogroup"
+              aria-label="Disponibilidad"
+              className="mt-3 flex flex-col gap-1"
+            >
+              {AVAILABILITY_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex cursor-pointer items-center gap-3 rounded-lg py-1 text-sm font-medium text-ink-soft focus-within:ring-2 focus-within:ring-brand"
+                >
+                  <input
+                    type="radio"
+                    name="disponibilidad"
+                    value={option.value}
+                    checked={availability === option.value}
+                    onChange={() => onAvailabilityChange(option.value)}
+                    className="size-4 accent-brand focus:outline-none"
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -143,12 +160,10 @@ export function FilterSidebar({
 
 function CategoryItem({
   label,
-  count,
   active,
   onClick,
 }: {
   label: string;
-  count: number;
   active: boolean;
   onClick: () => void;
 }) {
@@ -165,13 +180,6 @@ function CategoryItem({
         }`}
       >
         <span>{label}</span>
-        <span
-          className={`text-xs tabular-nums ${
-            active ? "text-white/85" : "text-muted"
-          }`}
-        >
-          {count}
-        </span>
       </button>
     </li>
   );
