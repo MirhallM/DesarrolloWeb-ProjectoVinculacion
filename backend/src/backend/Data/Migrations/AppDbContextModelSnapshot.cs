@@ -589,6 +589,12 @@ namespace backend.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("alt_text");
 
+                    b.Property<string>("ContentSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_sha256");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -599,9 +605,15 @@ namespace backend.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("file_size_bytes");
 
+                    b.Property<int>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
                     b.Property<string>("ImagePath")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("")
                         .HasColumnName("image_path");
 
                     b.Property<string>("MimeType")
@@ -624,6 +636,10 @@ namespace backend.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("uploaded_by");
 
+                    b.Property<int>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
                     b.HasKey("Id")
                         .HasName("pk_product_images");
 
@@ -637,6 +653,30 @@ namespace backend.Data.Migrations
                     b.ToTable("product_images", null, t =>
                         {
                             t.HasCheckConstraint("ck_product_images_file_size_bytes", "file_size_bytes > 0");
+
+                            t.HasCheckConstraint("ck_product_images_height", "height > 0");
+
+                            t.HasCheckConstraint("ck_product_images_width", "width > 0");
+                        });
+                });
+
+            modelBuilder.Entity("backend.Data.Entities.ProductImageContent", b =>
+                {
+                    b.Property<Guid>("ProductImageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_image_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.HasKey("ProductImageId")
+                        .HasName("pk_product_image_contents");
+
+                    b.ToTable("product_image_contents", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_product_image_contents_content", "octet_length(content) > 0");
                         });
                 });
 
@@ -971,6 +1011,16 @@ namespace backend.Data.Migrations
                         .HasConstraintName("fk_product_images_users_uploaded_by");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("backend.Data.Entities.ProductImageContent", b =>
+                {
+                    b.HasOne("backend.Data.Entities.ProductImage", null)
+                        .WithOne()
+                        .HasForeignKey("backend.Data.Entities.ProductImageContent", "ProductImageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_image_contents_product_images_product_image_id");
                 });
 
             modelBuilder.Entity("backend.Data.Entities.SiteContent", b =>

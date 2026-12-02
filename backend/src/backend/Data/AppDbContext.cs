@@ -31,6 +31,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
+    /// <summary>Bytes de las imágenes de productos, aparte de sus metadatos (US-16).</summary>
+    public DbSet<ProductImageContent> ProductImageContents => Set<ProductImageContent>();
+
     public DbSet<FeaturedProduct> FeaturedProducts => Set<FeaturedProduct>();
 
     public DbSet<SiteContent> SiteContent => Set<SiteContent>();
@@ -279,13 +282,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             image.ToTable("product_images", t =>
             {
                 t.HasCheckConstraint("ck_product_images_file_size_bytes", "file_size_bytes > 0");
+                t.HasCheckConstraint("ck_product_images_width", "width > 0");
+                t.HasCheckConstraint("ck_product_images_height", "height > 0");
             });
 
             image.HasKey(i => i.Id);
 
-            image.Property(i => i.ImagePath).IsRequired();
+            // Obsoleta (US-16): siempre ''. El DEFAULT permite que el contenedor anterior siga leyéndola durante el despliegue.
+            image.Property(i => i.ImagePath).IsRequired().HasDefaultValue(string.Empty);
             image.Property(i => i.AltText).HasMaxLength(255);
             image.Property(i => i.MimeType).HasMaxLength(100).IsRequired();
+            image.Property(i => i.ContentSha256).HasMaxLength(64).IsRequired();
             image.Property(i => i.CreatedAt).HasDefaultValueSql("now()");
             image.Property(i => i.UpdatedAt).HasDefaultValueSql("now()");
 
@@ -299,6 +306,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithMany()
                 .HasForeignKey(i => i.UploadedBy)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<ProductImageContent>(content =>
+        {
+            content.ToTable("product_image_contents", t =>
+            {
+                t.HasCheckConstraint("ck_product_image_contents_content", "octet_length(content) > 0");
+            });
+
+            content.HasKey(c => c.ProductImageId);
+
+            content.Property(c => c.Content).IsRequired();
+
+            content.HasOne<ProductImage>()
+                .WithOne()
+                .HasForeignKey<ProductImageContent>(c => c.ProductImageId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 
