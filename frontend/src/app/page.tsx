@@ -13,13 +13,14 @@ export default async function HomePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const filters = parseCatalogSearchParams(await searchParams);
-  const { data, categories, error, categoryMissing } =
+  const { data, categories, status, error, categoryMissing } =
     await getInitialCatalogPage(filtersToQueryParams(filters));
 
   return (
     <CatalogSection
       initialData={data}
       initialCategories={categories}
+      initialStatus={status}
       initialError={error}
       initialCategoryMissing={categoryMissing}
       initialFilters={filters}

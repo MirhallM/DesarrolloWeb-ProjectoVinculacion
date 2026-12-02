@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
+import { AuthSuccessModal } from "@/components/auth/AuthSuccessModal";
 import { ConfirmRemoveFavoriteModal } from "@/components/favorites/ConfirmRemoveFavoriteModal";
 import { ApiError } from "@/lib/api";
 import {
@@ -84,9 +85,16 @@ interface FavoritesState {
   error: string | null;
 }
 
+interface PendingAuthSuccess {
+  kind: "login" | "register" | "logout";
+  email?: string;
+  destination: string;
+}
+
 interface Store {
   user: UserSession | null;
   authLoading: boolean;
+  hasPendingAuthSuccess: boolean;
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
@@ -124,6 +132,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [pendingRemoval, setPendingRemoval] = useState<FavoriteItem | null>(
     null
   );
+  const [pendingAuthSuccess, setPendingAuthSuccess] =
+    useState<PendingAuthSuccess | null>(null);
 
   const pendingIdsRef = useRef<Set<string>>(new Set());
 
@@ -253,9 +263,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setUser(toUserSession(authUser));
       const destination = sanitizeRedirectPath(redirectTo);
       resetLoginIntent();
-      router.push(destination);
+      setPendingAuthSuccess({
+        kind: "login",
+        email: authUser.email,
+        destination,
+      });
     },
-    [router, redirectTo, resetLoginIntent]
+    [redirectTo, resetLoginIntent]
   );
 
   const register = useCallback(
@@ -264,10 +278,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setUser(toUserSession(authUser));
       const destination = sanitizeRedirectPath(redirectTo);
       resetLoginIntent();
-      router.push(destination);
+      setPendingAuthSuccess({
+        kind: "register",
+        email: authUser.email,
+        destination,
+      });
     },
-    [router, redirectTo, resetLoginIntent]
+    [redirectTo, resetLoginIntent]
   );
+
+  const confirmAuthSuccess = useCallback(() => {
+    if (!pendingAuthSuccess) return;
+    const { kind, destination } = pendingAuthSuccess;
+    setPendingAuthSuccess(null);
+
+    if (kind === "logout") {
+      const currentPath = window.location.pathname;
+      if (
+        currentPath.startsWith("/favorites") ||
+        currentPath.startsWith("/admin")
+      ) {
+        window.history.replaceState(null, "", "/");
+      }
+      window.location.reload();
+      return;
+    }
+
+    router.push(destination);
+  }, [pendingAuthSuccess, router]);
 
   const logout = useCallback(async () => {
     try {
@@ -282,9 +320,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         items: EMPTY_FAVORITE_ITEMS,
         error: null,
       });
-      router.push("/");
+      setPendingAuthSuccess({
+        kind: "logout",
+        destination: "/",
+      });
     }
-  }, [router]);
+  }, []);
 
   const favoriteItems = useMemo(
     () =>
@@ -436,10 +477,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [user, favoriteItems, requireLogin, loadFavoritesForUser]
   );
 
+  const hasPendingAuthSuccess = pendingAuthSuccess !== null;
+
   const value = useMemo<Store>(
     () => ({
       user,
       authLoading,
+      hasPendingAuthSuccess,
       login,
       register,
       logout,
@@ -460,6 +504,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [
       user,
       authLoading,
+      hasPendingAuthSuccess,
       login,
       register,
       logout,
@@ -480,6 +525,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return (
     <StoreContext.Provider value={value}>
       {children}
+      {pendingAuthSuccess && (
+        <AuthSuccessModal
+          kind={pendingAuthSuccess.kind}
+          email={pendingAuthSuccess.email}
+          onContinue={confirmAuthSuccess}
+        />
+      )}
       {pendingRemoval && (
         <ConfirmRemoveFavoriteModal
           productName={pendingRemoval.name}

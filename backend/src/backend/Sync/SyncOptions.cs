@@ -38,4 +38,11 @@ public sealed class SyncOptions
 
     /// <summary>Días que se conservan las corridas "sin cambios" en <c>sync_runs</c>.</summary>
     public int UnchangedRunRetentionDays { get; set; } = 30;
+
+    /// <summary>
+    /// Minutos desde la última sincronización exitosa (<c>status = 'succeeded'</c>) tras los cuales el catálogo
+    /// público marca las existencias como desactualizadas (US-12). El agente corre cada 15 minutos, por lo que 45 minutos
+    /// tolera retrasos puntuales y avisa cuando faltan tres ciclos seguidos.
+    /// </summary>
+    public int StaleAfterMinutes { get; set; } = 45;
 }

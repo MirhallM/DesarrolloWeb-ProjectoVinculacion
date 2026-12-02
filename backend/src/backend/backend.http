@@ -28,6 +28,12 @@ Accept: application/json
 
 ###
 
+### Consultar estado de actualidad de las existencias del catálogo (US-12)
+GET {{backend_HostAddress}}/api/catalog/status
+Accept: application/json
+
+###
+
 ### Validación de parámetros inválidos (debe responder 400 ProblemDetails)
 GET {{backend_HostAddress}}/api/products?page=0&pageSize=101&sort=code
 Accept: application/problem+json
