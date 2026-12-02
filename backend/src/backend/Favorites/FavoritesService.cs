@@ -1,6 +1,7 @@
 using backend.Catalog;
 using backend.Data;
 using backend.Data.Entities;
+using backend.Images;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -38,7 +39,8 @@ public sealed class FavoritesService(AppDbContext db)
                 product.IsActive,
                 category.Slug,
                 category.Name,
-                img != null && img.ImagePath != "" ? img.ImagePath : null,
+                img != null ? ProductImageUrls.Build(product.Id, img.ContentSha256) : null,
+                img != null ? img.AltText : null,
                 fav.CreatedAt))
             .ToListAsync(ct);
 
@@ -61,7 +63,8 @@ public sealed class FavoritesService(AppDbContext db)
                 product.Stock,
                 CategorySlug = category.Slug,
                 CategoryName = category.Name,
-                ImageUrl = img != null && img.ImagePath != "" ? img.ImagePath : null,
+                ImageSha256 = img != null ? img.ContentSha256 : null,
+                ImageAlt = img != null ? img.AltText : null,
             })
             .SingleOrDefaultAsync(ct);
 
@@ -105,7 +108,8 @@ public sealed class FavoritesService(AppDbContext db)
             IsActive: true,
             visibleProduct.CategorySlug,
             visibleProduct.CategoryName,
-            visibleProduct.ImageUrl,
+            visibleProduct.ImageSha256 is null ? null : ProductImageUrls.Build(visibleProduct.Id, visibleProduct.ImageSha256),
+            visibleProduct.ImageAlt,
             favorite.CreatedAt));
 
         return new AddFavoriteResult(AddFavoriteStatus.Created, dto);
@@ -146,7 +150,9 @@ public sealed class FavoritesService(AppDbContext db)
             available,
             status,
             new PublicCategoryRefDto(row.CategorySlug, row.CategoryName),
-            row.ImageUrl,
+            // La URL pública responde 404 si el producto está oculto: no se entrega.
+            isVisible ? row.ImageUrl : null,
+            isVisible ? row.ImageAlt : null,
             row.SavedAt);
     }
 
@@ -159,5 +165,6 @@ public sealed class FavoritesService(AppDbContext db)
         string CategorySlug,
         string CategoryName,
         string? ImageUrl,
+        string? ImageAlt,
         DateTime SavedAt);
 }

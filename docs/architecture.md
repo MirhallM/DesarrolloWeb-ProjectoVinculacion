@@ -15,8 +15,7 @@ flowchart TB
     subgraph RW[Proyecto en Railway]
         F[Frontend<br/>Next.js + TypeScript<br/>dominio público HTTPS]
         B[Backend<br/>ASP.NET Core Web API<br/>solo red privada]
-        PG[(PostgreSQL<br/>volumen con respaldos)]
-        IMG[(Volumen de imágenes)]
+        PG[(PostgreSQL<br/>volumen con respaldos<br/>incluye las imágenes)]
     end
 
     subgraph NEG[Red del negocio]
@@ -27,7 +26,6 @@ flowchart TB
     C -->|HTTPS| F
     F -->|/api/* por red privada| B
     B <-->|Lectura y escritura| PG
-    B <-->|Lee y administra archivos| IMG
     AG -->|Solo lectura| SS
     AG -->|HTTPS saliente, ruta /api/sync| F
 ```
@@ -39,11 +37,11 @@ flowchart TB
 | Componente               | Tecnología                                                  | Dónde corre                                           | Responsabilidad                                                                                                                      |
 | ------------------------ | ----------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Frontend                 | Next.js con TypeScript                                      | Servicio en Railway (dominio público)                 | Interfaz pública del catálogo y panel administrativo. Consume la API y no se conecta directamente a las bases de datos.              |
-| Backend                  | ASP.NET Core Web API (.NET 10, C#)                          | Servicio en Railway (red privada)                     | Lógica de negocio, autenticación, autorización, recepción de la sincronización y acceso a la base de datos y a los archivos.         |
-| Base de la aplicación    | PostgreSQL 18 con Entity Framework Core y Npgsql            | Servicio de base de datos en Railway                  | Usuarios, roles, favoritos, metadatos de imágenes, contenido del sitio y copia sincronizada de productos.                            |
+| Backend                  | ASP.NET Core Web API (.NET 10, C#)                          | Servicio en Railway (red privada)                     | Lógica de negocio, autenticación, autorización, recepción de la sincronización, acceso a la base de datos y procesamiento de imágenes. |
+| Base de la aplicación    | PostgreSQL 18 con Entity Framework Core y Npgsql            | Servicio de base de datos en Railway                  | Usuarios, roles, favoritos, imágenes de productos (metadatos y bytes), contenido del sitio y copia sincronizada de productos.        |
 | Sistema de origen        | Aspel SAE 7.0 sobre SQL Server                              | Red del negocio                                       | Fuente oficial de códigos, descripciones, precios y existencias. Solo se consulta.                                                   |
 | Agente de sincronización | Tarea programada de Windows que ejecuta un programa .NET 10 autocontenido (`sync-agent/`) | Servidor de la tienda, junto a SQL Server. En la tienda, que es controlador de dominio, corre como LOCAL SERVICE; en otro equipo, con una cuenta local dedicada sin privilegios de administrador | Lee SQL Server con una cuenta de solo lectura (`catalogo_lectura`) y, desde US-06, envía los datos a la API. No recibe conexiones entrantes. Ver [`sync-agent/README.md`](../sync-agent/README.md).                            |
-| Imágenes                 | Archivos en un volumen de Railway                           | Volumen montado en el backend                         | Los archivos viven en el volumen; sus rutas y metadatos se registran en PostgreSQL. El acceso se gestiona a través de la aplicación. |
+| Imágenes                 | PostgreSQL (`bytea`), procesadas con SkiaSharp              | La base de la aplicación; el backend las sirve        | Una imagen por producto, en WebP de 800 px y sin metadatos. El backend la valida, la procesa y la sirve con una URL inmutable (sección 4.1). |
 | HTTPS y dominio          | Dominio de Railway o dominio propio                         | Plataforma                                            | Railway emite y gestiona el certificado HTTPS del dominio público.                                                                   |
 
 ## 3. Separación de datos
@@ -55,7 +53,7 @@ flowchart TB
 | Usuarios, roles y hashes de contraseñas     | PostgreSQL (ASP.NET Core Identity)               | Backend.                                 |
 | Favoritos                                   | PostgreSQL (`favorites`)                         | Backend, por usuario.                    |
 | Metadatos de imágenes de productos          | PostgreSQL (`product_images`)                    | Administradores mediante el backend.     |
-| Archivos de imágenes                        | Volumen de Railway                               | Administradores mediante el backend.     |
+| Bytes de las imágenes de productos          | PostgreSQL (`product_image_contents`)            | Administradores mediante el backend.     |
 | Contenido del sitio y productos destacados  | PostgreSQL (`site_content`, `featured_products`) | Administradores mediante el backend.     |
 | Registro de sincronizaciones                | PostgreSQL                                       | Backend, al recibir la sincronización.   |
 
@@ -65,7 +63,7 @@ Reglas:
 - **Aspel SAE no se expone a Internet.** Solo el agente, desde la red del negocio, lo consulta.
 - Las consultas públicas se realizan sobre la copia de PostgreSQL, no directamente sobre Aspel SAE.
 - La copia de productos solo se modifica mediante la sincronización. Ni usuarios ni administradores editan los precios o las existencias desde el sitio.
-- Las imágenes se almacenan como archivos; PostgreSQL conserva sus rutas y metadatos, no los archivos binarios.
+- Las imágenes de productos se guardan en PostgreSQL: los metadatos en `product_images` y los bytes en `product_image_contents`, en la misma transacción (ver la decisión en la sección 9). No hay volumen de archivos.
 
 ## 4. Flujo de solicitudes del catálogo
 
@@ -94,6 +92,77 @@ sequenceDiagram
 El listado siempre es paginado: la API no devuelve los aproximadamente 18.000 productos en una sola respuesta. Los parámetros `page` y `pageSize` controlan la página solicitada y el tamaño del listado.
 
 Si durante la implementación se decide que Next.js consulte la API desde el servidor para renderizar páginas, se actualizará el diagrama para reflejar ese flujo adicional.
+
+### 4.1 Imágenes de productos (US-16)
+
+Un administrador asigna, reemplaza o quita la imagen de un producto. Un producto sin imagen muestra la imagen genérica.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Navegador (administrador)
+    participant F as Frontend (Next.js)
+    participant B as API (ASP.NET Core)
+    participant P as PostgreSQL
+
+    A->>A: Reduce la foto a 1600 px (canvas, WebP o JPEG)
+    A->>F: PUT /api/admin/products/{id}/image (multipart, hasta 5 MB)
+    F->>B: Reenvía por la red privada
+    B->>B: Rol Admin, catalog:images:manage y CSRF
+    B->>B: Valida el contenido, decodifica, 800 px, WebP sin EXIF
+    B->>P: Metadatos y bytes en una transacción
+    B-->>A: 201 o 200 con la URL nueva
+    A->>F: GET /api/products/{id}/image/{sha256}
+    F->>B: Reenvía
+    B-->>A: image/webp, caché inmutable de 1 año
+```
+
+**API de administración** (`AdminProductImagesController`, ruta `api/admin/products/{productId}/image`). Exige rol `Admin` y `catalog:images:manage`; `PUT`, `PATCH` y `DELETE` pasan además por el filtro CSRF. Usa el `id` del producto, nunca el código de Aspel.
+
+| Método | Cuerpo | Respuesta |
+|---|---|---|
+| `PUT` | `multipart/form-data`: `file` (obligatorio) y `altText` (opcional, hasta 255; vacío lo quita; si no se envía, al reemplazar se conserva) | `201` si no tenía imagen, `200` si se reemplazó. `{ productId, imageUrl, altText, width, height, sizeBytes, mimeType, updatedAt }` |
+| `PATCH` | `{ "altText": string \| null }` | `200`; `404` si no tiene imagen |
+| `DELETE` | — | `204`, también si ya no tenía imagen |
+| `GET` | — | Los metadatos o `404` |
+| `GET …/content` | — | Los bytes aunque el producto esté oculto (vista previa del panel), con `Cache-Control: private, no-store` |
+
+Errores (`ProblemDetails.type`):
+
+- `400`: `image-unsupported-format` (no es JPEG, PNG ni WebP: SVG, GIF, HEIC, texto…), `image-corrupt` (cortada, dañada o formulario incompleto), `image-too-many-pixels`, `image-too-small` e `image-missing`.
+- `413`: `image-too-large`.
+- `404`: el producto no existe. Un producto **oculto sí acepta imagen**.
+
+**Procesamiento** (`ProductImageProcessor`, con SkiaSharp):
+
+1. El formato se reconoce por el **contenido**, nunca por la extensión ni por el `Content-Type`. Solo JPEG, PNG y WebP; nunca SVG.
+2. Antes de decodificar se leen las dimensiones del encabezado: máximo 8000 px por lado y 25 MP; mínimo 64 px. Una imagen diseñada para agotar la memoria se rechaza sin reservarla.
+3. Se decodifica la imagen **completa**: un archivo cortado o dañado se rechaza.
+4. Se aplica la orientación EXIF y se reduce el lado mayor a 800 px, sin agrandar nunca.
+5. Se **vuelve a codificar siempre** a WebP con calidad 80. Así se pierden EXIF, GPS y cualquier contenido escondido en el archivo original. La transparencia se conserva.
+6. Como máximo se procesan dos imágenes a la vez, para acotar la memoria.
+
+El nombre del archivo del usuario no se guarda ni se usa: la imagen se identifica por el `id` del producto y el SHA-256 de los bytes procesados.
+
+**Límites de tamaño.** El reenvío `/api/*` de Next.js trunca en silencio los cuerpos de más de 10 MB y corta a los 30 s ([deployment.md](deployment.md#7-límites-del-reenvío)).
+
+- El navegador reduce la foto a 1600 px antes de subirla (unos cientos de KB) y no envía nada de más de 5 MB.
+- El backend rechaza con `413` lo que pase de 5 MB, y con `400` un formulario o una imagen cortados.
+
+**URL pública** (`GET /api/products/{id}/image/{sha256}`):
+
+- Solo sirve la imagen **actual** de un producto **visible**; si no, `404`. Una URL vieja nunca entrega una imagen nueva.
+- Encabezados: `Content-Type: image/webp`, `Cache-Control: public, max-age=31536000, immutable`, `ETag` (el hash; `If-None-Match` responde `304` sin leer los bytes), `X-Content-Type-Options: nosniff` y `Content-Security-Policy: default-src 'none'; sandbox`.
+- `/api/products` y `/api/favorites` devuelven esa URL en `imageUrl` y el texto alternativo en `imageAlt`. Para un favorito cuyo producto quedó oculto, los dos son `null`.
+- En el frontend, `next/image` la muestra con `unoptimized`. Ya llega reducida, y el optimizador de Next volvería a pedirla por `/api`, gastaría CPU en el contenedor del frontend y guardaría la caché en un disco efímero.
+
+**Reemplazo sin basura.**
+
+- La imagen se procesa antes de abrir la transacción.
+- Dentro de la transacción, un `INSERT … ON CONFLICT (product_id) DO UPDATE` en `product_images` y un upsert en `product_image_contents` se confirman juntos. Si algo falla, el producto conserva la imagen anterior.
+- Dos subidas simultáneas no chocan: gana la última.
+
+**La sincronización no toca las imágenes.** Nunca borra productos, así que un producto oculto conserva su imagen y la vuelve a mostrar si reaparece.
 
 ## 5. Flujo de sincronización con Aspel SAE
 
@@ -180,7 +249,7 @@ Las tablas y los campos de Aspel SAE (`INVE01`, `PRECIO_X_PROD01`, `STATUS`, `CV
 
 ### 5.2 Qué productos ve el cliente
 
-La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** no se guarda: la calcula la API pública en cada consulta (`PublicCatalogQueries.WhereVisible`, usada por `/api/products` y `/api/categories`) según [`business-rules.md`](business-rules.md#2-estado-y-visibilidad). Un producto se muestra solo si cumple **las cuatro** condiciones:
+La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** no se guarda: la calcula la API pública en cada consulta (`PublicCatalogQueries.WhereVisible`, usada por `/api/products`, la imagen pública y `/api/favorites`) según [`business-rules.md`](business-rules.md#2-estado-y-visibilidad). Un producto se muestra solo si cumple **las cuatro** condiciones:
 
 | Condición | Se guarda como | Un artículo que no la cumple |
 |---|---|---|
@@ -202,7 +271,9 @@ La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** 
 | `available` | `true`: solo disponibles; `false`: solo agotados; omitido: todos. Otro valor: `400` |
 | `sort` | `name`, `price` o `relevance`. Sin `sort`: relevancia si hay búsqueda; si no, `name`. `relevance` sin búsqueda, o con `order=asc`, responde `400` |
 
-`WhereVisible` se aplica siempre antes de los filtros y `totalCount` refleja los filtros. La búsqueda usa `ILIKE` sobre `public.f_unaccent(display_name)`, la misma expresión del índice `ix_products_display_name_search` ([`database-schema.md`](database-schema.md)). En el sitio, los filtros viajan en la URL: `?q=&categoria=&disponibilidad=disponibles|agotados&orden=&pagina=`.
+`WhereVisible` se aplica siempre antes de los filtros y `totalCount` refleja los filtros.
+
+**Cantidad de productos.** El sitio no le dice al cliente cuántos productos hay en el catálogo ni en cada categoría ([`business-rules.md`](business-rules.md#7-qué-se-muestra-públicamente)). `GET /api/categories` devuelve solo `slug` y `name`. `GET /api/products` conserva `totalCount` porque la paginación lo necesita (el sitio muestra «Página X de Y», no el número de productos). La búsqueda usa `ILIKE` sobre `public.f_unaccent(display_name)`, la misma expresión del índice `ix_products_display_name_search` ([`database-schema.md`](database-schema.md)). En el sitio, los filtros viajan en la URL: `?q=&categoria=&disponibilidad=disponibles|agotados&orden=&pagina=`.
 
 **Actualidad de las existencias (US-12).** `GET /api/catalog/status` (`Cache-Control: no-store`) devuelve `{ lastSyncedAt, isStale, staleAfterMinutes }` tomando `finished_at` de la última fila de `sync_runs` con `status = 'succeeded'` (incluye corridas `full` y `unchanged` e ignora intentos `failed` o `running`, usando el índice `(status, finished_at)`). Si no existe ninguna sincronización exitosa o transcurrieron más de `Sync:StaleAfterMinutes` (`45` minutos por defecto, equivalente a tres ciclos de 15 minutos sin reporte del agente), `isStale` pasa a `true` y el catálogo muestra un aviso destacado; en todos los estados se indica al usuario que la disponibilidad puede variar en tienda y no reserva mercancía.
 
@@ -268,9 +339,10 @@ Para prevenir ataques de denegación de servicio (DoS), consumo desmedido de rec
 | Datos de usuarios (correos, hashes de contraseña) alojados en un proveedor externo                     | Informar al negocio y al docente, guardar solo los datos necesarios y mantener las contraseñas con hash.                                                                                                                                           |
 | El agente depende de una máquina del negocio que debe estar encendida                                  | Instalarlo como tarea programada con disparador al encender el servidor y repetición cada 15 minutos, mostrar el aviso de datos desactualizados (US-12) y documentar cómo reiniciarlo.                                                                                                                   |
 | Robo o filtración de la credencial de sincronización                                                   | Guardarla como secreto, rotarla, limitar el tamaño de lote y validar los datos recibidos.                                                                                                                                                          |
-| Pérdida de datos                                                                                       | Activar los respaldos programados del volumen de PostgreSQL y de imágenes, y mantener además un `pg_dump` periódico guardado fuera de Railway (US-20). Los respaldos de volumen viven en el mismo proyecto: no protegen contra borrar el proyecto. |
-| Almacenamiento de imágenes limitado por el plan y por el volumen                                       | Estimar el tamaño de las imágenes, limitar el tamaño de carga y verificar los límites del proxy de Next.js al subir archivos (US-16).                                                                                                              |
-| El sistema de archivos de los contenedores no es persistente                                           | Guardar todo lo que deba conservarse solo en volúmenes.                                                                                                                                                                                            |
+| Pérdida de datos                                                                                       | Activar los respaldos programados del volumen de PostgreSQL (que incluye las imágenes) y mantener además un `pg_dump` periódico guardado fuera de Railway (US-20). Los respaldos de volumen viven en el mismo proyecto: no protegen contra borrar el proyecto. |
+| Las imágenes hacen crecer la base                                                                      | Se guardan reducidas (WebP de 800 px, unos 50 KB). Aun con una imagen por cada producto del catálogo serían unos 0,9 GB (1,85 GB en el peor caso) de los 5 GB del volumen (sección 9). Medir el tamaño de la base después de las primeras cargas. |
+| El sistema de archivos de los contenedores no es persistente                                           | Guardar todo lo que deba conservarse en PostgreSQL. El backend no escribe archivos.                                                                                                                                                                |
+| Una imagen subida con contenido malicioso                                                              | Validación por el contenido, límite de píxeles antes de decodificar, recodificación a WebP, `nosniff` y CSP `sandbox` (sección 4.1). SkiaSharp trae su propia libwebp: hay que mantener el paquete actualizado ([deployment.md](deployment.md#imágenes-de-productos-us-16)). |
 | .NET requiere un `Dockerfile` en Railway; el servicio debe escuchar en `0.0.0.0` y en el puerto `PORT` | Incluir el `Dockerfile` del backend y configurar `ASPNETCORE_URLS`; probar el despliegue temprano.                                                                                                                                                 |
 | Exposición accidental de PostgreSQL                                                                    | No habilitar el proxy TCP público de la base de datos; el acceso es por la red privada.                                                                                                                                                            |
 | Latencia desde Honduras                                                                                | Elegir la región de Railway más cercana disponible.                                                                                                                                                                                                |
@@ -338,6 +410,8 @@ Los nombres de ramas y los mensajes de commit se escribirán en inglés, en min�
 | SDK de .NET 10 fijado en `sync-agent/global.json` | Lo que se compila en cada equipo es lo que ejecuta el CI. |
 | Envío completo en cada corrida en lugar de envío incremental (US-07) | El inventario completo son ~18 665 artículos, ~2 MB en 19 lotes, y completar tarda entre 5 y 9 s medido en local según la carga de la máquina (menos de los 30 s del reenvío). Cada corrida es una reconciliación completa: las bajas se detectan por ausencia, sin una lista de bajas que una lectura parcial pueda corromper, y no hay un archivo de huellas en el agente que mantener coherente con la base. La API decide si algo cambió comparando la huella del inventario. Costo: unos 2 MB por corrida con cambios. Las cifras reales de Railway (duración y proporción `full`/`unchanged`) se anotan en #15 después de la instalación. |
 | Sincronización periódica con Aspel SAE                               | Evitar que las consultas públicas dependan directamente de SQL Server.                       |
+| Imágenes de productos en PostgreSQL (`bytea`) y no en un volumen de Railway (US-16) | **Por qué no un volumen:** Railway monta los volúmenes como root, así que el backend tendría que correr como root (`RAILWAY_RUN_UID=0`); un servicio con volumen se detiene en cada redeploy (hoy los despliegues no tienen caída y el agente sincroniza cada 15 min); y el volumen se respalda aparte de la base. **En PostgreSQL:** el backend sigue sin privilegios, los despliegues no tienen caída, las imágenes se respaldan con la base (US-20) y reemplazar es una sola transacción. **Tamaño:** WebP de 800 px con calidad 80, unos 50 KB de media y 100 KB en el peor caso. 500 imágenes ≈ 25–50 MB; 2000 ≈ 100–200 MB; una por cada uno de los ~18 500 productos ≈ 0,9–1,85 GB, menos del 40 % del volumen de 5 GB del plan Hobby. Los bytes van en una tabla aparte (`product_image_contents`) para que EF no los cargue al leer los metadatos. Si algún día hicieran falta varias imágenes grandes por producto, convendría un almacenamiento de objetos, no un volumen. |
+| SkiaSharp (MIT) para procesar imágenes                               | ImageSharp usa la Six Labors Split License: es Apache 2.0 solo bajo condiciones (código abierto, dependencia transitiva o ingresos menores a 1 M USD) y, si no, exige licencia comercial. Para un proyecto que pasa a la tienda, MIT no deja dudas. Se usa `SkiaSharp.NativeAssets.Linux.NoDependencies`, que no necesita fontconfig ni freetype en Ubuntu 24.04; por eso el backend tampoco dibuja texto. |
 | Sesiones con cookies seguras de Identity en lugar de JWT             | Frontend y API comparten sitio mediante `/api/*`; cookies `HttpOnly` cifradas con Data Protection en PostgreSQL (`__Host-nettes.auth` + `Secure` en producción) evitan exponer tokens en `localStorage`, combinadas con `SameSite=Lax` y validación de `Origin` / `Sec-Fetch-Site`. |
 
 ## 10. Pendientes
@@ -351,9 +425,10 @@ Los nombres de ramas y los mensajes de commit se escribirán en inglés, en min�
 - Confirmar con el negocio quién guarda las contraseñas de `catalogo_lectura` y de la cuenta de Windows del agente.
 - Windows Server 2016 sale de soporte el 12 de enero de 2027: planificar la actualización del sistema operativo de la tienda (ver `sync-agent/README.md`).
 - Configurar las políticas de *Rate Limiting* (`CatalogSearchPolicy`) en la API de .NET.
-- Configurar Cloudflare (plan gratuito) en el dominio público para la caché de imágenes y filtrado de bots.
+- Configurar Cloudflare (plan gratuito) en el dominio público para la caché de imágenes y filtrado de bots. Las URL de las imágenes (`/api/products/*/image/*`) son públicas e inmutables, así que se pueden guardar en caché sin reglas especiales.
 - Validar de extremo a extremo en Railway que el reenvío de Next.js conserva `X-Forwarded-For` hacia el backend (que ya procesa `UseForwardedHeaders` desde redes privadas) antes de activar el *Rate Limiting* por IP (#48).
-- Reglas de carga de imágenes, tamaño del volumen y límites del proxy (US-16).
+- Imágenes (US-16): quitar la columna obsoleta `product_images.image_path` en una migración posterior (se conservó para que el contenedor anterior siga funcionando durante el despliegue).
+- Al activar el *rate limiting* (#48), excluir `/api/products/*/image/*` del límite de 100 solicitudes por minuto o darle una política propia: una página del catálogo trae hasta 24 imágenes.
 - Respaldos de Railway y copia externa con `pg_dump` (US-20).
 - `Dockerfile` del backend, servicios de Railway, variables, dominio y HTTPS (US-21).
 - Confirmar la región de Railway.

@@ -75,6 +75,7 @@ function toOptimisticFavorite(product: PublicProduct): FavoriteItem {
     availabilityStatus: product.available ? "available" : "out_of_stock",
     category: product.category,
     imageUrl: product.imageUrl,
+    imageAlt: product.imageAlt,
     savedAt: new Date().toISOString(),
   };
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { ImagePlus } from "@/components/ui/Icons";
 import { formatPrice } from "@/lib/utils";
 import type { PublicCategoryRef } from "@/types";
 import { ProductImagePlaceholder } from "./ProductImagePlaceholder";
@@ -13,6 +14,8 @@ export interface ProductCardItem {
   available: boolean;
   category: PublicCategoryRef;
   imageUrl: string | null;
+  /** Texto alternativo definido por el administrador; si falta se usa el nombre. */
+  imageAlt?: string | null;
 }
 
 export interface ProductCardProps {
@@ -26,6 +29,8 @@ export interface ProductCardProps {
   sizes?: string;
   /** Carga prioritaria para la primera fila visible. */
   eager?: boolean;
+  /** Solo para administradores con `catalog:images:manage`: muestra el botón "Cambiar imagen". */
+  onEditImage?: () => void;
 }
 
 /**
@@ -41,11 +46,14 @@ export function ProductCard({
   unavailable = false,
   sizes = "(min-width: 1280px) 22vw, (min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw",
   eager = false,
+  onEditImage,
 }: ProductCardProps) {
-  const [imageError, setImageError] = useState(false);
+  // Se guarda la URL que falló, no un booleano: si el administrador cambia la imagen, la nueva URL se vuelve a intentar.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const isMuted = unavailable || !product.available;
   const filled = favorite || variant === "favorites";
-  const showRealImage = Boolean(product.imageUrl) && !imageError;
+  const showRealImage =
+    Boolean(product.imageUrl) && failedUrl !== product.imageUrl;
 
   const statusLabel = unavailable
     ? "No disponible"
@@ -66,12 +74,12 @@ export function ProductCard({
         {showRealImage && product.imageUrl ? (
           <Image
             src={product.imageUrl}
-            alt={product.name}
+            alt={product.imageAlt || product.name}
             fill
             unoptimized
             sizes={sizes}
             loading={eager ? "eager" : "lazy"}
-            onError={() => setImageError(true)}
+            onError={() => setFailedUrl(product.imageUrl)}
             className={`object-cover transition duration-500 group-hover:scale-105 ${
               isMuted ? "opacity-55 grayscale-[50%]" : ""
             }`}
@@ -89,6 +97,18 @@ export function ProductCard({
               {unavailable ? "No disponible" : "Agotado"}
             </span>
           </div>
+        )}
+
+        {onEditImage && (
+          <button
+            type="button"
+            onClick={onEditImage}
+            aria-label={`Cambiar imagen de ${product.name}`}
+            className="absolute bottom-3 left-3 z-10 inline-flex h-9 items-center gap-1.5 rounded-full bg-white/95 px-3 text-xs font-bold text-ink shadow-sm ring-1 ring-black/5 backdrop-blur transition hover:bg-white hover:text-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark"
+          >
+            <ImagePlus className="size-4" />
+            Cambiar imagen
+          </button>
         )}
 
         {onToggleFavorite && (

@@ -22,6 +22,28 @@ Internet ──HTTPS──► frontend (Next.js) ──/api/* por red privada─
 
 [`backend/Dockerfile`](../backend/Dockerfile) compila con `dotnet/sdk:10.0` y ejecuta con `dotnet/aspnet:10.0`. Son las etiquetas predeterminadas de .NET 10, basadas en **Ubuntu 24.04**, y traen ICU, que la API necesita para quitar acentos. **No usar Alpine ni chiseled**, porque no lo traen. La imagen corre con el usuario sin privilegios de la imagen oficial y no incluye `tests/`.
 
+### Imágenes de productos (US-16)
+
+Las imágenes se guardan **en PostgreSQL**, no en un volumen ([architecture.md](architecture.md#41-imágenes-de-productos-us-16) y la decisión en la sección 9). Por eso:
+
+- El backend **no tiene volumen** y sigue corriendo con el usuario sin privilegios de la imagen. **No** hay que poner `RAILWAY_RUN_UID=0`.
+- Los despliegues siguen sin caída, y el respaldo de las imágenes es el de PostgreSQL (US-20).
+- El backend no escribe archivos: el disco del contenedor puede perderse en cada despliegue sin problema.
+- No hay variables nuevas.
+
+**SkiaSharp trae su propia libwebp (y libjpeg y libpng)** dentro de la biblioteca nativa del paquete `SkiaSharp.NativeAssets.Linux.NoDependencies`: **no** se actualizan con los paquetes de Ubuntu de la imagen base. Una vulnerabilidad en esas bibliotecas (como CVE-2023-4863, en libwebp) se corrige **actualizando los paquetes `SkiaSharp` y `SkiaSharp.NativeAssets.Linux.NoDependencies`** a la misma versión y redesplegando.
+
+- Revisar en cada historia: `dotnet list backend/src/backend/backend.csproj package --outdated --include-transitive`.
+- Dependabot los propone solo (`.github/dependabot.yml`).
+- Las dos versiones deben coincidir: SkiaSharp falla al arrancar si la biblioteca nativa es de otra versión.
+
+**Primer despliegue de US-16.** La migración `StoreProductImagesInDatabase` borra las filas de `product_images` que había antes (solo las creaba `seed-dev` con URLs de prueba).
+
+1. **Antes de hacer merge**, comprobar en Railway que la tabla está vacía. Desde `railway connect Postgres`: `SELECT count(*) FROM product_images;` debe dar `0`.
+2. Anotar el tamaño de la base para comparar después: `SELECT pg_size_pretty(pg_database_size(current_database()));`.
+
+La migración es compatible con el contenedor anterior mientras dura el cambio: `image_path` se conserva con `DEFAULT ''`, así que el código anterior muestra la imagen genérica en vez de fallar.
+
 ### Comandos
 
 El mismo `backend.dll` levanta la API o ejecuta un comando y termina:
@@ -62,6 +84,8 @@ Ningún valor va en el repositorio. Se configuran en **Variables** de cada servi
 | `Sync__AgentKeyHashes` | Hash SHA-256 (hexadecimal, 64 caracteres) de la llave del agente. **No es la llave**: la llave solo vive en el servidor de la tienda. Se genera con `sync-agent/scripts/New-SyncAgentKey.ps1` (ver abajo). Admite dos hashes separados por coma para rotar la llave (procedimiento en `sync-agent/README.md`, paso 7). |
 | `Sync__MaxDeactivationRatio` | *Opcional.* Freno de seguridad, por defecto `0.10`. Solo se sube **temporalmente** si se eliminaron de verdad muchos artículos de Aspel; después se borra la variable. |
 | `Sync__StatusDeactivationWarningCount` | *Opcional.* Por defecto `100`. Desde esa cantidad de productos que pasan de activo a baja por `STATUS` en una corrida, el backend escribe una advertencia en el log (no frena nada). `0` apaga el aviso. |
+
+Las imágenes de productos (US-16) no necesitan variables ni volumen ([sección 2](#imágenes-de-productos-us-16)).
 
 `PGHOST` es la dirección **privada** de PostgreSQL. No usar `DATABASE_PUBLIC_URL`.
 
@@ -164,9 +188,9 @@ La prueba de integración `DeploymentIntegrationTests` cubre lo mismo con dos ho
 - **Volver a una versión anterior:** *Deployments*, elegir el despliegue bueno, *Rollback*. Las migraciones **no** se revierten solas: si una migración ya aplicada rompe algo, se corrige con una migración nueva.
 - **Migración que falla:** el pre-deploy termina con código 1, el despliegue se marca como fallido y la versión anterior sigue en línea.
 
-## 7. Límites del reenvío para la sincronización
+## 7. Límites del reenvío
 
-Revisado con Next.js 16.4.6 (la versión instalada) para los lotes de US-06:
+Revisado con Next.js 16.4.6 (la versión instalada) para los lotes de US-06 y la carga de imágenes de US-16:
 
 | Límite | Valor | Qué pasa si se supera |
 |---|---|---|
@@ -174,10 +198,12 @@ Revisado con Next.js 16.4.6 (la versión instalada) para los lotes de US-06:
 | Tiempo de espera del reenvío (`experimental.proxyTimeout`) | 30 s por defecto | El agente recibe un error, aunque el backend siga trabajando. |
 | Kestrel | 30 MB | `413`. |
 | `POST /api/sync/runs/{id}/batches` | 4 MB (`[RequestSizeLimit]`) | `413`. |
+| `PUT /api/admin/products/{id}/image` | Archivo de 5 MB (`ProductImageProcessor.MaxUploadBytes`); el formulario completo, 5 MB + 64 KB | `413 image-too-large`. Un formulario o una imagen cortados: `400 image-corrupt`. |
 
 Decisiones:
 
 - Lotes de **1000 artículos** (unos 106 KB medidos con datos parecidos a los reales; 213 KB con 2000), con un máximo de 2000 en el servidor: muy por debajo de los 10 MB. El inventario completo (unos 18 700 artículos) viaja en unos 19 lotes, nunca en una sola solicitud. No hace falta cambiar `next.config.ts`.\n- El encabezado `X-Sync-Agent-Key` llega al backend por el reenvío (se comprobó con un servidor eco detrás de la misma regla `rewrites`). El backend no tiene dominio público: el agente entra siempre por el dominio del frontend.
+- **Imágenes (US-16):** el navegador reduce la foto a 1600 px antes de subirla (unos cientos de KB, frente a los 3 a 8 MB de una foto de celular) y no envía nada de más de 5 MB. Así una subida nunca se acerca a los 10 MB y, aun por 3G, tarda unos segundos, lejos de los 30 s. El límite del backend es la mitad que el del reenvío: un archivo que Next.js truncara ya habría sido rechazado por tamaño. No hace falta cambiar `next.config.ts`.
 - **Completar** aplica unos 18 500 artículos en **5 a 9 s** en un portátil, según la carga de la máquina (prueba `Carga_de_18500_articulos_registra_cuanto_tarda_completar`), por debajo de los 30 s. Si alguna vez tarda más, no se pierde: la transacción no depende de la conexión del cliente y el reintento del agente recibe el resumen ya confirmado.
 
 ## 8. Traspaso del proyecto a la cuenta de la tienda

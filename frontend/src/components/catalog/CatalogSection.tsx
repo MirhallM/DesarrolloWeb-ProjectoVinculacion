@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ProductImageDialog } from "@/components/admin/ProductImageDialog";
 import { SlidersHorizontal } from "@/components/ui/Icons";
+import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
 import { ApiError } from "@/lib/api";
 import {
   getCatalogStatus,
@@ -108,6 +110,29 @@ export function CatalogSection({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(initialError);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [editingImage, setEditingImage] = useState<PublicProduct | null>(null);
+
+  // Solo cambia la interfaz: la autorización real la hace el backend en cada solicitud.
+  const canManageImages = Boolean(
+    user?.permissions.includes(PRODUCT_IMAGES_PERMISSION)
+  );
+
+  /** Refleja en la tarjeta la imagen nueva sin volver a pedir la página. */
+  const applyImageChange = useCallback(
+    (productId: string, imageUrl: string | null, imageAlt: string | null) => {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((p) =>
+                p.id === productId ? { ...p, imageUrl, imageAlt } : p
+              ),
+            }
+          : prev
+      );
+    },
+    []
+  );
 
   const requestKey = useMemo(
     () => JSON.stringify(filtersToQueryParams(filters)),
@@ -349,7 +374,6 @@ export function CatalogSection({
           onSelect={handleCategoryChange}
           availability={filters.availability}
           onAvailabilityChange={handleAvailabilityChange}
-          resultCount={totalCount}
           onReset={resetFilters}
           open={drawerOpen}
           onClose={closeDrawer}
@@ -370,17 +394,16 @@ export function CatalogSection({
                   ? `Resultados para “${filters.q}”`
                   : (selectedCategoryName ?? "Todos los productos")}
               </h2>
-              <p className="mt-1 text-sm text-muted">
-                {loading
-                  ? "Consultando catálogo..."
-                  : error
-                    ? "No fue posible obtener el catálogo."
-                    : categoryMissing
-                      ? "Categoría no disponible."
-                      : `${totalCount} ${
-                          totalCount === 1 ? "producto" : "productos"
-                        }`}
-              </p>
+              {/* Sin la cantidad de productos: el cliente no la necesita (docs/business-rules.md, sección 7). */}
+              {(loading || error || categoryMissing) && (
+                <p className="mt-1 text-sm text-muted">
+                  {loading
+                    ? "Consultando catálogo..."
+                    : error
+                      ? "No fue posible obtener el catálogo."
+                      : "Categoría no disponible."}
+                </p>
+              )}
             </div>
 
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -450,6 +473,11 @@ export function CatalogSection({
                     eager={index < 4}
                     favorite={Boolean(user && isFavorite(product.id))}
                     onToggleFavorite={() => onHeart(product)}
+                    onEditImage={
+                      canManageImages
+                        ? () => setEditingImage(product)
+                        : undefined
+                    }
                     sizes="(min-width: 1280px) 22vw, (min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw"
                   />
                 ))}
@@ -471,6 +499,22 @@ export function CatalogSection({
           )}
         </section>
       </div>
+
+      {editingImage && (
+        <ProductImageDialog
+          product={{
+            id: editingImage.id,
+            name: editingImage.name,
+            imageUrl: editingImage.imageUrl,
+            imageAlt: editingImage.imageAlt,
+            categoryName: editingImage.category.name,
+          }}
+          onClose={() => setEditingImage(null)}
+          onChanged={(imageUrl, imageAlt) =>
+            applyImageChange(editingImage.id, imageUrl, imageAlt)
+          }
+        />
+      )}
     </main>
   );
 }

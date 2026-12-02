@@ -3,6 +3,7 @@ using backend.Catalog;
 using backend.Data;
 using backend.Data.Seed;
 using backend.Favorites;
+using backend.Images;
 using backend.Sync;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +45,9 @@ if (MigrateCommand.IsRequested(args)
 builder.Services.AddCatalogRules();
 builder.Services.AddSync(builder.Configuration);
 builder.Services.AddScoped<FavoritesService>();
+// Imágenes de productos (US-16): el procesador es singleton porque limita cuántas se decodifican a la vez.
+builder.Services.AddSingleton<ProductImageProcessor>();
+builder.Services.AddScoped<ProductImageService>();
 builder.Services.AddScoped<CatalogSeeder>();
 builder.Services.AddScoped<DevCatalogSeeder>();
 

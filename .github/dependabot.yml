@@ -1,0 +1,54 @@
+# Propuesta (US-16): actualizaciones de dependencias del backend (NuGet) y del frontend (npm).
+# Motivo principal: SkiaSharp trae su propia libwebp, libjpeg y libpng dentro de la biblioteca nativa, y esas no se
+# actualizan con la imagen de Ubuntu; solo se corrigen subiendo el paquete (ver docs/deployment.md).
+# sync-agent/ no está incluido a propósito: tiene su propio ciclo de instalación en la tienda.
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "America/Tegucigalpa"
+    open-pull-requests-limit: 5
+    labels:
+      - "area:backend"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # SkiaSharp falla al arrancar si el paquete administrado y la biblioteca nativa no tienen la misma versión.
+      skiasharp:
+        patterns:
+          - "SkiaSharp*"
+      aspnetcore-efcore:
+        patterns:
+          - "Microsoft.AspNetCore.*"
+          - "Microsoft.EntityFrameworkCore*"
+          - "Microsoft.Extensions.*"
+          - "Npgsql*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "America/Tegucigalpa"
+    open-pull-requests-limit: 5
+    labels:
+      - "area:frontend"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      next-react:
+        patterns:
+          - "next"
+          - "eslint-config-next"
+          - "react"
+          - "react-dom"
+          - "@types/react*"
+        update-types:
+          - "minor"
+          - "patch"

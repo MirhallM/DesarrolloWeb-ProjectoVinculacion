@@ -12,7 +12,7 @@ Documento de la historia **US-03: Diseñar el esquema de PostgreSQL**.
 | Usuarios | ASP.NET Core Identity, con llaves `uuid` y tablas en `snake_case` (`users`, `roles`, `user_roles`…) |
 | Llave de `products` | Llave propia `uuid`; `code` (el código de artículo de Aspel) es único |
 | Productos que dejan de venir de Aspel | Se conservan con `is_active = false`; no se borran |
-| Imágenes | Una sola imagen por producto; reemplazarla actualiza la misma fila |
+| Imágenes | Una sola imagen por producto; reemplazarla actualiza la misma fila. Los bytes se guardan en PostgreSQL, en una tabla aparte (US-16) |
 | Contenido del sitio | Dos tipos: `banner` y `promotion` |
 | Datos de registro | Solo correo y contraseña (sin nombre) |
 | Nombres | Tablas en plural y columnas en `snake_case` |
@@ -30,6 +30,7 @@ erDiagram
     users ||--o{ favorites : "guarda"
     products ||--o{ favorites : "es favorito"
     products ||--o| product_images : "tiene una"
+    product_images ||--|| product_image_contents : "guarda los bytes en"
     products ||--o| featured_products : "puede ser"
     categories ||--o{ products : "agrupa"
     categories ||--o{ category_rules : "se asigna con"
@@ -95,13 +96,20 @@ erDiagram
     product_images {
         uuid id PK
         uuid product_id FK, UK "una por producto"
-        text image_path "ruta en el volumen"
+        varchar content_sha256 "version de la URL"
+        int width
+        int height
         varchar alt_text
-        varchar mime_type
+        varchar mime_type "image/webp"
         bigint file_size_bytes
+        text image_path "obsoleta, siempre vacia"
         uuid uploaded_by FK
         timestamptz created_at
         timestamptz updated_at
+    }
+    product_image_contents {
+        uuid product_image_id PK, FK
+        bytea content "WebP de 800 px"
     }
     featured_products {
         uuid id PK
@@ -259,16 +267,33 @@ Llave primaria compuesta `(user_id, product_id)`: impide duplicados. Índice sob
 
 | Columna | Tipo | Restricciones / notas |
 |---|---|---|
+Metadatos de la imagen de cada producto (US-16). Reemplazar la imagen actualiza la misma fila.
+
+| Columna | Tipo | Restricciones / notas |
+|---|---|---|
 | `id` | `uuid` | Llave primaria |
 | `product_id` | `uuid` | `NOT NULL`, **único**, FK a `products(id)`, `ON DELETE CASCADE` |
-| `image_path` | `text` | `NOT NULL`. Ruta del archivo en el volumen |
-| `alt_text` | `varchar(255)` | Texto alternativo |
-| `mime_type` | `varchar(100)` | `NOT NULL` |
-| `file_size_bytes` | `bigint` | `NOT NULL`, `CHECK (file_size_bytes > 0)` |
+| `content_sha256` | `varchar(64)` | `NOT NULL`. SHA-256 en hexadecimal de los bytes guardados. Es la versión de la URL pública (`/api/products/{id}/image/{content_sha256}`) y el `ETag` |
+| `width`, `height` | `integer` | `NOT NULL`, `CHECK (> 0)`. Dimensiones de la imagen guardada (lado mayor de 800 px como máximo) |
+| `alt_text` | `varchar(255)` | Texto alternativo. `NULL`: se usa el nombre del producto |
+| `mime_type` | `varchar(100)` | `NOT NULL`. Siempre `image/webp` |
+| `file_size_bytes` | `bigint` | `NOT NULL`, `CHECK (file_size_bytes > 0)`. Tamaño de la imagen guardada |
+| `image_path` | `text` | `NOT NULL`, por defecto `''`. **Obsoleta** desde US-16: siempre vacía. Se conserva para que el contenedor anterior siga funcionando durante el despliegue de la migración; se quitará en una migración posterior |
 | `uploaded_by` | `uuid` | FK a `users(id)`, `ON DELETE SET NULL` |
 | `created_at`, `updated_at` | `timestamptz` | `NOT NULL` |
 
-El archivo vive en el volumen de Railway; la base solo guarda la ruta y los metadatos.
+Un producto que se oculta (por la sincronización o por precio) **conserva su imagen**: la sincronización nunca borra productos ni toca esta tabla.
+
+### `product_image_contents`
+
+Bytes de la imagen (US-16). Están en una tabla aparte para que leer o actualizar los metadatos (el catálogo, el texto alternativo) nunca traiga la imagen.
+
+| Columna | Tipo | Restricciones / notas |
+|---|---|---|
+| `product_image_id` | `uuid` | Llave primaria, FK a `product_images(id)`, `ON DELETE CASCADE` |
+| `content` | `bytea` | `NOT NULL`, `CHECK (octet_length(content) > 0)`. WebP ya procesado: lado mayor de 800 px, sin EXIF |
+
+Se escribe en la misma transacción que `product_images`. PostgreSQL guarda los valores grandes de `bytea` fuera de la fila (TOAST); como WebP ya viene comprimido, no se reducen más. Unos 50 KB por imagen: ver el cálculo de tamaño en [architecture.md](architecture.md#9-decisiones-registradas).
 
 ### `featured_products`
 
@@ -343,7 +368,7 @@ Llave primaria `(run_id, code)`: un código repetido dentro de la corrida lo rec
 
 ## 5. Fuera de este esquema
 
-El área de preparación de la sincronización es `sync_run_items` (US-06, migración `AddSyncStaging`). Como el agente envía el inventario completo en cada corrida, no hace falta ampliarla para un envío incremental (ver la decisión en [architecture.md](architecture.md#9-decisiones-registradas)). US-07 agregó a `sync_runs` las columnas `products_deactivated_by_status` y `rules_fingerprint` (migración `AddRulesFingerprintAndStatusDeactivations`).
+El área de preparación de la sincronización es `sync_run_items` (US-06, migración `AddSyncStaging`). Como el agente envía el inventario completo en cada corrida, no hace falta ampliarla para un envío incremental (ver la decisión en [architecture.md](architecture.md#9-decisiones-registradas)). US-07 agregó a `sync_runs` las columnas `products_deactivated_by_status` y `rules_fingerprint` (migración `AddRulesFingerprintAndStatusDeactivations`). US-16 agregó a `product_images` las columnas `content_sha256`, `width` y `height`, y la tabla `product_image_contents` (migración `StoreProductImagesInDatabase`, que borra las filas anteriores de `product_images`: solo existían las de `seed-dev`, con URLs de prueba).
 
 ## 6. Implementación con Entity Framework Core
 
@@ -353,7 +378,7 @@ El área de preparación de la sincronización es `sync_run_items` (US-06, migra
 |---|---|
 | `backend/src/backend/Data/AppDbContext.cs` | Hereda de `IdentityDbContext<AppUser, AppRole, Guid>`. Configura tablas, llaves, índices, restricciones y la semilla de roles y categorías. Llena `created_at` y `updated_at` al guardar. |
 | `backend/src/backend/Data/SnakeCaseNaming.cs` | Convierte a `snake_case` tablas, columnas, llaves e índices, y quita el prefijo `AspNet` de las tablas de Identity. |
-| `backend/src/backend/Data/Entities/` | Entidades: `AppUser`, `AppRole`, `Category`, `CategoryRule`, `Product`, `Favorite`, `ProductImage`, `FeaturedProduct`, `SiteContent`, `SyncRun`, `SyncRunItem`. |
+| `backend/src/backend/Data/Entities/` | Entidades: `AppUser`, `AppRole`, `Category`, `CategoryRule`, `Product`, `Favorite`, `ProductImage`, `ProductImageContent`, `FeaturedProduct`, `SiteContent`, `SyncRun`, `SyncRunItem`. |
 | `backend/src/backend/Data/Migrations/` | Migraciones generadas con `dotnet ef`. |
 
 Notas:
@@ -400,3 +425,4 @@ Nunca se edita una migración que ya está en `main`; se crea una nueva.
 ## 7. Pendientes
 
 - Confirmar que `pg_trgm` y `unaccent` se pueden activar en PostgreSQL de Railway (son extensiones de confianza desde PostgreSQL 13).
+- Quitar la columna obsoleta `product_images.image_path` en una migración posterior a US-16.

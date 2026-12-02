@@ -38,13 +38,16 @@ public sealed class FavoritesUnitTests
             IsActive: true,
             "lacteos",
             "Lácteos",
-            "/images/leche.webp",
+            "/api/products/leche/image/abc",
+            "Botella de leche entera",
             savedAt));
 
         Assert.True(availableDto.IsVisible);
         Assert.True(availableDto.Available);
         Assert.Equal(FavoriteAvailabilityStatuses.Available, availableDto.AvailabilityStatus);
         Assert.Equal(35.00m, availableDto.Price);
+        Assert.Equal("/api/products/leche/image/abc", availableDto.ImageUrl);
+        Assert.Equal("Botella de leche entera", availableDto.ImageAlt);
 
         var outOfStockDto = FavoritesService.MapToDto(new FavoritesService.RawFavoriteRow(
             Guid.NewGuid(),
@@ -54,6 +57,7 @@ public sealed class FavoritesUnitTests
             IsActive: true,
             "granos",
             "Granos Básicos",
+            null,
             null,
             savedAt));
 
@@ -83,7 +87,8 @@ public sealed class FavoritesUnitTests
             isActive,
             "otros",
             "Otros",
-            null,
+            "/api/products/oculto/image/abc",
+            "Texto alternativo",
             DateTime.UtcNow));
 
         Assert.False(dto.IsVisible);
@@ -91,6 +96,10 @@ public sealed class FavoritesUnitTests
         Assert.Equal(FavoriteAvailabilityStatuses.Unavailable, dto.AvailabilityStatus);
         Assert.Null(dto.Price);
         Assert.Equal(expectedName, dto.Name);
+
+        // La URL pública de la imagen responde 404 con el producto oculto: no se entrega (US-16).
+        Assert.Null(dto.ImageUrl);
+        Assert.Null(dto.ImageAlt);
     }
 
     [Fact]
@@ -104,6 +113,7 @@ public sealed class FavoritesUnitTests
             IsActive: true,
             "bebidas",
             "Bebidas",
+            null,
             null,
             DateTime.UtcNow));
 

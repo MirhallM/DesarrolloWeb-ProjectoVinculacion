@@ -361,6 +361,7 @@ export function FavoritesView() {
                     available: item.available,
                     category: item.category,
                     imageUrl: item.imageUrl,
+                    imageAlt: item.imageAlt,
                   }}
                   favorite
                   variant="favorites"

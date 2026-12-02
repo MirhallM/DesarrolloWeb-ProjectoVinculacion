@@ -103,6 +103,13 @@ Las descripciones de Aspel vienen en mayúsculas y abreviadas (por ejemplo, `LEC
 
 Un producto sin imagen se muestra con una **imagen genérica** y aparece igual en el catálogo.
 
+- **Una imagen por producto.** La asigna, reemplaza o quita un administrador con el privilegio `catalog:images:manage` (US-16). La sincronización con Aspel no toca las imágenes.
+- **Formatos:** JPEG, PNG y WebP, reconocidos por el contenido del archivo (no por su nombre). Nunca SVG ni GIF. Las fotos HEIC del iPhone se aceptan si el navegador las puede leer (Safari las convierte); si no, el sitio pide un JPG, PNG o WebP.
+- **Tamaño:** hasta 5 MB por archivo, 8000 px por lado y 25 megapíxeles; al menos 64 px por lado. El navegador reduce la foto antes de subirla, así que una foto normal de celular entra sin problema.
+- **Lo que se guarda:** la imagen reducida a 800 px por el lado mayor, en WebP. Se quitan los datos del archivo original (EXIF, ubicación GPS, modelo de la cámara) y no se guarda su nombre.
+- **Texto alternativo:** opcional, hasta 255 caracteres. Describe la foto para quien usa un lector de pantalla; si no hay, se usa el nombre del producto.
+- **Productos ocultos:** conservan su imagen (no se borra), pero mientras estén ocultos no se sirve en público, tampoco en la lista de favoritos. Si el producto vuelve a mostrarse, la imagen reaparece sola. La administración sí la ve.
+
 ## 7. Qué se muestra públicamente
 
 | Dato | Catálogo público | Panel de administración |
@@ -113,8 +120,9 @@ Un producto sin imagen se muestra con una **imagen genérica** y aparece igual e
 | Disponible / Agotado | Sí | Sí |
 | Cantidad en existencia | No | Sí |
 | Categoría | Sí | Sí |
-| Imagen | Sí | Sí |
+| Imagen | Sí, solo de productos visibles | Sí, también de productos ocultos |
 | Código de artículo | No | Sí |
+| Cantidad de productos del catálogo o de una categoría | No | Sí |
 
 - **Búsqueda pública:** por nombre, sin distinguir mayúsculas ni acentos ("azucar" encuentra "Azúcar"). Cada palabra escrita debe aparecer en el nombre, en cualquier orden. Un texto de menos de 2 caracteres se trata como sin búsqueda; las palabras de 1 carácter dentro de una búsqueda más larga **se conservan** ("leche 1" exige "leche" y "1"). El máximo es de 100 caracteres y 6 palabras. Con búsqueda y sin otro orden, los resultados van por relevancia (similitud con el nombre).
 - **Búsqueda en el panel:** por nombre o por código de artículo, para asignar imágenes.
@@ -138,7 +146,8 @@ Un producto sin imagen se muestra con una **imagen genérica** y aparece igual e
 | US-10 | Mostrar nombre para mostrar, precio, Disponible / Agotado e imagen genérica. |
 | US-11 | Búsqueda pública por nombre y filtro por las categorías propias. |
 | US-12 | Estados Disponible y Agotado según la sección 3. |
-| US-17 | Búsqueda por código en el panel. |
+| US-16 | Imágenes de productos (sección 6): almacenamiento, validación, API y botón «Cambiar imagen» en la tarjeta del catálogo. |
+| US-17 | Búsqueda por código en el panel, que reutiliza el diálogo de imagen de US-16. |
 
 ## 9. Pendientes
 

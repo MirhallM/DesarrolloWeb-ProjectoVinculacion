@@ -17,14 +17,19 @@ export interface PublicProduct {
   /** true si tiene existencia (> 0), false si está agotado. */
   available: boolean;
   category: PublicCategoryRef;
-  /** Ruta o URL de la imagen, o null si debe mostrarse la imagen genérica. */
+  /**
+   * URL de la imagen servida por el backend (`/api/products/{id}/image/{sha256}`, inmutable), o null si debe
+   * mostrarse la imagen genérica.
+   */
   imageUrl: string | null;
+  /** Texto alternativo que definió el administrador; si es null se usa el nombre. */
+  imageAlt: string | null;
 }
 
+/** Categoría pública. La API no publica cuántos productos tiene. */
 export interface PublicCategory {
   slug: string;
   name: string;
-  productCount: number;
 }
 
 /**
@@ -89,4 +94,16 @@ export interface UserSession {
   roles: string[];
   permissions: string[];
   isAdmin: boolean;
+}
+
+/** Imagen de un producto vista desde la administración (backend/Images/ImageContracts.cs). */
+export interface AdminProductImage {
+  productId: string;
+  imageUrl: string;
+  altText: string | null;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  mimeType: string;
+  updatedAt: string;
 }
