@@ -89,7 +89,7 @@ export function Header() {
     />
   );
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname.startsWith("/admin")) {
     return null;
   }
 
