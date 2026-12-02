@@ -118,6 +118,24 @@ Accept: application/json
 
 ###
 
+### Resumen ejecutivo del catálogo administrativo (requiere rol Admin)
+GET {{backend_HostAddress}}/api/admin/products/summary
+Accept: application/json
+
+###
+
+### Categorías con conteos totales y visibles para el panel administrativo (requiere rol Admin)
+GET {{backend_HostAddress}}/api/admin/products/categories
+Accept: application/json
+
+###
+
+### Buscar productos en el panel por nombre o código CVE_ART (incluye ocultos; requiere rol Admin)
+GET {{backend_HostAddress}}/api/admin/products?page=1&pageSize=24&search=DEV-001&visibility=all
+Accept: application/json
+
+###
+
 ### Listar favoritos de la sesión actual
 GET {{backend_HostAddress}}/api/favorites
 Accept: application/json
