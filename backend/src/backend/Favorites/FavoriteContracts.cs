@@ -19,7 +19,8 @@ public static class FavoriteProblemTypes
 /// Producto guardado en la lista de favoritos del usuario autenticado.
 /// Nunca expone código interno (CVE_ART), descripción cruda de Aspel ni cantidad numérica en existencia.
 /// Si el producto quedó oculto después de guardarse, <see cref="IsVisible"/> es <c>false</c>,
-/// <see cref="AvailabilityStatus"/> es <c>unavailable</c> y <see cref="Price"/> es <c>null</c>.
+/// <see cref="AvailabilityStatus"/> es <c>unavailable</c> y <see cref="Price"/>, <see cref="ImageUrl"/> e
+/// <see cref="ImageAlt"/> son <c>null</c> (la URL pública de la imagen solo sirve productos visibles).
 /// </summary>
 public sealed record FavoriteItemDto(
     Guid ProductId,
@@ -30,4 +31,5 @@ public sealed record FavoriteItemDto(
     string AvailabilityStatus,
     PublicCategoryRefDto Category,
     string? ImageUrl,
+    string? ImageAlt,
     DateTime SavedAt);

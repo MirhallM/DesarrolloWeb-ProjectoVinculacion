@@ -1,7 +1,9 @@
 using backend.Catalog;
 using backend.Data;
+using backend.Images;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 namespace backend.Controllers;
 
@@ -141,5 +143,53 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
         }
 
         return Ok(product);
+    }
+
+    /// <summary>
+    /// Imagen pública de un producto visible (US-16), en la URL que devuelve <c>imageUrl</c>. La URL lleva el SHA-256 de
+    /// la imagen: si la imagen cambia, cambia la URL, así que la respuesta se guarda en caché un año sin revalidar.
+    /// Una versión que ya no es la actual, o un producto oculto, responden 404.
+    /// </summary>
+    [HttpGet("{id:guid}/image/{version}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetProductImage(
+        Guid id,
+        string version,
+        [FromServices] ProductImageService images,
+        CancellationToken ct = default)
+    {
+        if (!ProductImageUrls.IsValidSha256(version) || !await images.IsPublicImageCurrentAsync(id, version, ct))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Imagen no encontrada",
+                detail: "La imagen no existe o ya no es la actual.");
+        }
+
+        var etag = new EntityTagHeaderValue($"\"{version}\"");
+        ImageResponseHeaders.Apply(Response, ImageResponseHeaders.PublicImmutableCacheControl);
+        Response.Headers.ETag = etag.ToString();
+
+        // El ETag es la versión de la URL: si el navegador ya la tiene, no hace falta leer los bytes.
+        if (Request.GetTypedHeaders().IfNoneMatch.Any(tag => tag.Compare(etag, useStrongComparison: false) || tag.Equals(EntityTagHeaderValue.Any)))
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        var content = await images.GetContentAsync(id, ct);
+        if (content is null || content.ContentSha256 != version)
+        {
+            // Se reemplazó o quitó entre las dos consultas.
+            Response.Headers.Remove(HeaderNames.ETag);
+            Response.Headers.CacheControl = "no-store";
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Imagen no encontrada",
+                detail: "La imagen no existe o ya no es la actual.");
+        }
+
+        return File(content.Content, content.MimeType);
     }
 }

@@ -1,4 +1,5 @@
 using backend.Data.Entities;
+using backend.Images;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Catalog;
@@ -88,7 +89,8 @@ public static class PublicCatalogQueries
         };
 
     /// <summary>
-    /// Proyecta exclusivamente los campos públicos del producto haciendo LEFT JOIN con imágenes.
+    /// Proyecta exclusivamente los campos públicos del producto haciendo LEFT JOIN con los metadatos de la imagen
+    /// (nunca con sus bytes). Debe ser la última proyección: la URL se arma en memoria con <see cref="ProductImageUrls"/>.
     /// </summary>
     public static IQueryable<PublicProductDto> ProjectToPublicDto(
         this IQueryable<Product> products,
@@ -102,5 +104,6 @@ public static class PublicCatalogQueries
             Math.Round(p.PublicPrice, 2),
             p.Stock > 0m,
             new PublicCategoryRefDto(p.Category.Slug, p.Category.Name),
-            img != null && img.ImagePath != "" ? img.ImagePath : null);
+            img != null ? ProductImageUrls.Build(p.Id, img.ContentSha256) : null,
+            img != null ? img.AltText : null);
 }

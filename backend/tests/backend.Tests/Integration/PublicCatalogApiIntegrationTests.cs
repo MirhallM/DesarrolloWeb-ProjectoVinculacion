@@ -4,6 +4,7 @@ using System.Text.Json;
 using backend.Catalog;
 using backend.Data.Entities;
 using backend.Data.Seed;
+using backend.Images;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,11 +75,13 @@ public sealed class PublicCatalogApiIntegrationTests : IAsyncLifetime
         Assert.True(agua.Available);
         Assert.Equal("bebidas", agua.Category.Slug);
         Assert.Equal("Bebidas", agua.Category.Name);
-        Assert.Equal("/images/agua-pura.jpg", agua.ImageUrl);
+        Assert.Equal(ProductImageUrls.Build(agua.Id, AguaImageSha256), agua.ImageUrl);
+        Assert.Equal("Botella de agua pura", agua.ImageAlt);
 
         var arroz = pageResult.Items.Single(x => x.Id == seed.VisibleZeroStockId);
         Assert.False(arroz.Available);
         Assert.Null(arroz.ImageUrl);
+        Assert.Null(arroz.ImageAlt);
 
         var leche = pageResult.Items.Single(x => x.Id == seed.VisibleNegativeStockId);
         Assert.False(leche.Available);
@@ -117,7 +120,7 @@ public sealed class PublicCatalogApiIntegrationTests : IAsyncLifetime
         var dto = JsonSerializer.Deserialize<PublicProductDto>(rawJson, JsonOptions)!;
         Assert.Equal(seed.VisibleWithImageId, dto.Id);
         Assert.Equal("Agua Pura 1 L", dto.Name);
-        Assert.Equal("/images/agua-pura.jpg", dto.ImageUrl);
+        Assert.Equal(ProductImageUrls.Build(dto.Id, AguaImageSha256), dto.ImageUrl);
 
         // Productos ocultos -> 404 ProblemDetails
         foreach (var hiddenId in seed.HiddenIds)
@@ -169,9 +172,21 @@ public sealed class PublicCatalogApiIntegrationTests : IAsyncLifetime
             Assert.Equal(34, first.Inserted);
             Assert.Equal(0, first.Updated);
 
+            await using var db = _database!.CreateContext();
+            var firstVersions = await db.ProductImages.AsNoTracking()
+                .ToDictionaryAsync(i => i.ProductId, i => i.ContentSha256, ct);
+
             var second = await seeder.SeedAsync(ct);
             Assert.Equal(0, second.Inserted);
             Assert.Equal(34, second.Updated);
+
+            // 9 productos con imagen sintética (uno de ellos oculto), guardada en PostgreSQL. Repetir la siembra da las
+            // mismas imágenes, así que la URL no cambia.
+            var secondVersions = await db.ProductImages.AsNoTracking()
+                .ToDictionaryAsync(i => i.ProductId, i => i.ContentSha256, ct);
+            Assert.Equal(9, secondVersions.Count);
+            Assert.Equal(firstVersions, secondVersions);
+            Assert.Equal(9, await db.ProductImageContents.CountAsync(ct));
         }
 
         // De los 34 registros dev, 4 están ocultos (baja, precio 0, precio sospechoso, nombre vacío) -> 30 visibles
@@ -635,9 +650,12 @@ public sealed class PublicCatalogApiIntegrationTests : IAsyncLifetime
         {
             Id = Guid.NewGuid(),
             ProductId = pAgua.Id,
-            ImagePath = "/images/agua-pura.jpg",
-            MimeType = "image/jpeg",
-            FileSizeBytes = 1024
+            AltText = "Botella de agua pura",
+            MimeType = "image/webp",
+            FileSizeBytes = 1024,
+            ContentSha256 = AguaImageSha256,
+            Width = 800,
+            Height = 600,
         });
 
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -648,6 +666,9 @@ public sealed class PublicCatalogApiIntegrationTests : IAsyncLifetime
             pLeche.Id,
             [hiddenInactive.Id, hiddenZeroPrice.Id, hiddenSuspiciousPrice.Id, hiddenEmptyName.Id]);
     }
+
+    /// <summary>Versión de la imagen del agua: el catálogo solo lee los metadatos, no hacen falta los bytes.</summary>
+    private const string AguaImageSha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     private sealed record SeedIds(
         Guid VisibleWithImageId,
