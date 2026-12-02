@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { Header } from "@/components/layout/Header";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { StoreProvider } from "@/lib/store";
 import "./globals.css";
 
@@ -40,6 +41,7 @@ export default function RootLayout({
         <StoreProvider>
           <Header />
           <div className="flex-1">{children}</div>
+          <SiteFooter />
         </StoreProvider>
       </body>
     </html>

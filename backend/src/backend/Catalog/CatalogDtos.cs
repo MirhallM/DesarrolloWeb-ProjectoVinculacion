@@ -31,3 +31,13 @@ public sealed record PagedResult<T>(
     int Page,
     int PageSize,
     int TotalCount);
+
+/// <summary>
+/// Estado público de actualidad de las existencias del catálogo (US-12).
+/// Refleja exclusivamente la última sincronización exitosa (<c>status = 'succeeded'</c>),
+/// ignorando intentos fallidos o en ejecución.
+/// </summary>
+public sealed record PublicCatalogStatusDto(
+    DateTime? LastSyncedAt,
+    bool IsStale,
+    int StaleAfterMinutes);

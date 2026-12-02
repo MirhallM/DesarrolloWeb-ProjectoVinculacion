@@ -59,10 +59,11 @@ Al iniciar en modo `Development`, puedes probar los endpoints de tres maneras:
    - Documento OpenAPI JSON: **`http://localhost:5039/openapi/v1.json`**.
 2. **Archivo HTTP (`REST Client`)**:
    - Abre [`backend/src/backend/backend.http`](src/backend/backend.http) en Antigravity / VS Code (con la extensión *REST Client*) para ejecutar las consultas de ejemplo directamente.
-3. **Endpoints Públicos Disponibles (US-08)**:
-   - `GET /api/products?page=1&pageSize=24&sort=name&order=asc` (`sort`: `name` \| `price`; `order`: `asc` \| `desc`; `pageSize` máx. `100`).
+3. **Endpoints Públicos Disponibles (US-08, US-11 y US-12)**:
+   - `GET /api/products?page=1&pageSize=24&sort=name&order=asc` (soporta además `search`, `category`, `available` y `sort=relevance`; `pageSize` máx. `100`).
    - `GET /api/products/{id}` (`404 ProblemDetails` si no existe o está oculto).
    - `GET /api/categories` (slug y nombre, ordenadas por `position` con `"Otros"` al final; no dice cuántos productos tiene cada una).
+   - `GET /api/catalog/status` (fecha `lastSyncedAt` de la última sincronización exitosa `succeeded`, `isStale` y `staleAfterMinutes`).
 
 ---
 
@@ -124,6 +125,7 @@ El script guarda la llave en los User Secrets del agente y el hash en los del ba
 | `MaxDeactivationRatio` / `MaxDeactivationCount` | `0.10` / `20` | Freno de seguridad: no desactivar más del 10 % de los activos si son más de 20. |
 | `StatusDeactivationWarningCount` | `100` | Aviso en el log (no freno) si una corrida pasa a inactivos esa cantidad de productos por `STATUS`; `0` lo apaga. El contador siempre queda en `sync_runs.products_deactivated_by_status`. |
 | `UnchangedRunRetentionDays` | `30` | Días que se conservan las corridas "sin cambios" en `sync_runs`. |
+| `StaleAfterMinutes` | `45` | Minutos tras la última sincronización exitosa (`succeeded`) a partir de los cuales `/api/catalog/status` marca las existencias como desactualizadas (US-12). |
 
 ---
 

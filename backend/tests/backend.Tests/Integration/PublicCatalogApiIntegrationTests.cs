@@ -412,6 +412,131 @@ public sealed class PublicCatalogApiIntegrationTests : IAsyncLifetime
         Assert.Contains("ix_products_display_name_search", plan);
     }
 
+    [PostgresFact]
+    public async Task GetCatalogStatus_sin_corridas_exitosas_ignora_intentos_fallidos_o_en_curso_y_marca_desactualizado()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // 1. Sin ninguna corrida registrada (p. ej. entorno recién sembrado con seed-dev)
+        var initialResponse = await _client!.GetAsync("/api/catalog/status", ct);
+        Assert.Equal(HttpStatusCode.OK, initialResponse.StatusCode);
+        Assert.Equal(true, initialResponse.Headers.CacheControl?.NoStore);
+
+        var initialStatus = (await initialResponse.Content.ReadFromJsonAsync<PublicCatalogStatusDto>(JsonOptions, ct))!;
+        Assert.Null(initialStatus.LastSyncedAt);
+        Assert.True(initialStatus.IsStale);
+        Assert.Equal(CatalogFreshness.DefaultStaleAfterMinutes, initialStatus.StaleAfterMinutes);
+
+        // 2. Corrida fallida y otra en ejecución: ninguna cuenta como sincronización exitosa (US-12)
+        var now = DateTime.UtcNow;
+        await using (var db = _database!.CreateContext())
+        {
+            db.SyncRuns.AddRange(
+                new SyncRun
+                {
+                    Id = Guid.NewGuid(),
+                    Status = SyncRunStatuses.Failed,
+                    Mode = SyncRunModes.Full,
+                    StartedAt = now.AddMinutes(-5),
+                    FinishedAt = now.AddMinutes(-4),
+                    ErrorMessage = "Error simulado de lectura"
+                },
+                new SyncRun
+                {
+                    Id = Guid.NewGuid(),
+                    Status = SyncRunStatuses.Running,
+                    Mode = SyncRunModes.Full,
+                    StartedAt = now.AddMinutes(-1),
+                    FinishedAt = null
+                });
+            await db.SaveChangesAsync(ct);
+        }
+
+        var afterFailed = await _client.GetFromJsonAsync<PublicCatalogStatusDto>("/api/catalog/status", JsonOptions, ct);
+        Assert.NotNull(afterFailed);
+        Assert.Null(afterFailed.LastSyncedAt);
+        Assert.True(afterFailed.IsStale);
+    }
+
+    [PostgresFact]
+    public async Task GetCatalogStatus_refleja_ultima_corrida_exitosa_full_o_unchanged_y_evalua_umbral()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = DateTime.UtcNow;
+        // Truncamos a microsegundos porque timestamptz en PostgreSQL almacena precisión de microsegundos (10 dígitos tras el segundo = 1 µs = 10 ticks).
+        var fullFinishedAt = new DateTime(now.AddMinutes(-35).Ticks / 10 * 10, DateTimeKind.Utc);
+        var unchangedFinishedAt = new DateTime(now.AddMinutes(-10).Ticks / 10 * 10, DateTimeKind.Utc);
+
+        await using (var db = _database!.CreateContext())
+        {
+            db.SyncRuns.Add(new SyncRun
+            {
+                Id = Guid.NewGuid(),
+                Status = SyncRunStatuses.Succeeded,
+                Mode = SyncRunModes.Full,
+                StartedAt = fullFinishedAt.AddSeconds(-6),
+                FinishedAt = fullFinishedAt,
+                ProductsRead = 150
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        // 1. Corrida completa exitosa dentro de los 45 min por defecto -> vigente
+        var afterFull = (await _client!.GetFromJsonAsync<PublicCatalogStatusDto>("/api/catalog/status", JsonOptions, ct))!;
+        Assert.Equal(fullFinishedAt, afterFull.LastSyncedAt);
+        Assert.False(afterFull.IsStale);
+
+        // 2. Corrida "unchanged" más reciente + intentos posteriores fallido y en curso -> gana la "unchanged" exitosa
+        await using (var db = _database.CreateContext())
+        {
+            db.SyncRuns.AddRange(
+                new SyncRun
+                {
+                    Id = Guid.NewGuid(),
+                    Status = SyncRunStatuses.Succeeded,
+                    Mode = SyncRunModes.Unchanged,
+                    StartedAt = unchangedFinishedAt,
+                    FinishedAt = unchangedFinishedAt,
+                    ProductsRead = 150
+                },
+                new SyncRun
+                {
+                    Id = Guid.NewGuid(),
+                    Status = SyncRunStatuses.Failed,
+                    Mode = SyncRunModes.Full,
+                    StartedAt = now.AddMinutes(-3),
+                    FinishedAt = now.AddMinutes(-2),
+                    ErrorMessage = "Intento posterior fallido"
+                },
+                new SyncRun
+                {
+                    Id = Guid.NewGuid(),
+                    Status = SyncRunStatuses.Running,
+                    Mode = SyncRunModes.Full,
+                    StartedAt = now.AddMinutes(-1),
+                    FinishedAt = null
+                });
+            await db.SaveChangesAsync(ct);
+        }
+
+        var afterUnchanged = (await _client!.GetFromJsonAsync<PublicCatalogStatusDto>("/api/catalog/status", JsonOptions, ct))!;
+        Assert.Equal(unchangedFinishedAt, afterUnchanged.LastSyncedAt);
+        Assert.False(afterUnchanged.IsStale);
+
+        // 3. Con un umbral más estricto (Sync:StaleAfterMinutes = 5), esa misma corrida de hace 10 min queda desactualizada
+        await using var strictFactory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:DefaultConnection", _database.ConnectionString);
+            builder.UseSetting("Sync:StaleAfterMinutes", "5");
+        });
+        using var strictClient = strictFactory.CreateClient();
+
+        var staleStatus = (await strictClient.GetFromJsonAsync<PublicCatalogStatusDto>("/api/catalog/status", JsonOptions, ct))!;
+        Assert.Equal(unchangedFinishedAt, staleStatus.LastSyncedAt);
+        Assert.True(staleStatus.IsStale);
+        Assert.Equal(5, staleStatus.StaleAfterMinutes);
+    }
+
     private async Task<PagedResult<PublicProductDto>> GetAsync(string query)
     {
         var result = await _client!.GetFromJsonAsync<PagedResult<PublicProductDto>>(

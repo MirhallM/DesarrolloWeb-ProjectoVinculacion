@@ -5,7 +5,12 @@ import { ProductImageDialog } from "@/components/admin/ProductImageDialog";
 import { SlidersHorizontal } from "@/components/ui/Icons";
 import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
 import { ApiError } from "@/lib/api";
-import { getCategories, getProducts, isCategoryMissing } from "@/lib/catalog";
+import {
+  getCatalogStatus,
+  getCategories,
+  getProducts,
+  isCategoryMissing,
+} from "@/lib/catalog";
 import {
   buildCatalogSearchParams,
   countActiveFilters,
@@ -19,7 +24,13 @@ import {
   type CatalogSortOption,
 } from "@/lib/catalog-url";
 import { useStore } from "@/lib/store";
-import type { PagedResult, PublicCategory, PublicProduct } from "@/types";
+import type {
+  PagedResult,
+  PublicCatalogStatus,
+  PublicCategory,
+  PublicProduct,
+} from "@/types";
+import { CatalogFreshnessNotice } from "./CatalogFreshnessNotice";
 import {
   CatalogEmptyState,
   CatalogErrorState,
@@ -47,6 +58,8 @@ export interface CatalogSectionProps {
   initialData: PagedResult<PublicProduct> | null;
   /** Categorías obtenidas en el servidor desde GET /api/categories. */
   initialCategories?: PublicCategory[];
+  /** Estado de sincronización obtenido en el servidor desde GET /api/catalog/status (US-12). */
+  initialStatus?: PublicCatalogStatus | null;
   /** Mensaje de error inicial si falló la carga SSR (no rompe la página). */
   initialError?: string | null;
   /** La URL trae un slug de categoría que ya no existe (la API respondió 400). */
@@ -68,6 +81,7 @@ function defaultSort(filters: CatalogFilters): CatalogSortOption {
 export function CatalogSection({
   initialData,
   initialCategories = [],
+  initialStatus = null,
   initialError = null,
   initialCategoryMissing = false,
   initialFilters = DEFAULT_FILTERS,
@@ -87,6 +101,8 @@ export function CatalogSection({
   );
   const [categories, setCategories] =
     useState<PublicCategory[]>(initialCategories);
+  const [catalogStatus, setCatalogStatus] =
+    useState<PublicCatalogStatus | null>(initialStatus);
   const [categoryMissing, setCategoryMissing] = useState(
     initialCategoryMissing
   );
@@ -176,6 +192,31 @@ export function CatalogSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Estado de sincronización de respaldo si el servidor no pudo traerlo, y refresco periódico cada 5 min.
+  useEffect(() => {
+    let activeController: AbortController | null = null;
+
+    const refreshStatus = () => {
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      getCatalogStatus({ signal: controller.signal })
+        .then(setCatalogStatus)
+        .catch(() => undefined);
+    };
+
+    if (!initialStatus) {
+      refreshStatus();
+    }
+
+    const interval = setInterval(refreshStatus, 5 * 60_000);
+    return () => {
+      clearInterval(interval);
+      activeController?.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Una única consulta a la API cada vez que cambia algo; la anterior se cancela.
   useEffect(() => {
     if (loadedKeyRef.current === requestKey) return;
@@ -187,6 +228,10 @@ export function CatalogSection({
     setLoading(true);
     setError(null);
     setCategoryMissing(false);
+
+    getCatalogStatus({ signal: controller.signal })
+      .then(setCatalogStatus)
+      .catch(() => undefined);
 
     getProducts(JSON.parse(requestKey), { signal: controller.signal })
       .then((result) => {
@@ -398,6 +443,8 @@ export function CatalogSection({
               </label>
             </div>
           </div>
+
+          <CatalogFreshnessNotice status={catalogStatus} />
 
           {loading ? (
             <CatalogLoadingSkeleton count={8} />

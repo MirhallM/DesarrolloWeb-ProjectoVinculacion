@@ -54,8 +54,15 @@ function validateForm(
 
 export function LoginForm({ initialMode = "login" }: LoginFormProps) {
   const router = useRouter();
-  const { user, authLoading, login, register, loginReason, resetLoginIntent } =
-    useStore();
+  const {
+    user,
+    authLoading,
+    hasPendingAuthSuccess,
+    login,
+    register,
+    loginReason,
+    resetLoginIntent,
+  } = useStore();
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
@@ -66,12 +73,13 @@ export function LoginForm({ initialMode = "login" }: LoginFormProps) {
   const [error, setError] = useState<string | null>(null);
 
   const isLogin = mode === "login";
+  const formLocked = submitting || hasPendingAuthSuccess;
 
   useEffect(() => {
-    if (!authLoading && user && !submitting) {
+    if (!authLoading && user && !submitting && !hasPendingAuthSuccess) {
       router.replace("/");
     }
-  }, [authLoading, user, submitting, router]);
+  }, [authLoading, user, submitting, hasPendingAuthSuccess, router]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -150,7 +158,7 @@ export function LoginForm({ initialMode = "login" }: LoginFormProps) {
               type="email"
               inputMode="email"
               value={email}
-              disabled={submitting}
+              disabled={formLocked}
               onChange={(e) => setEmail(e.target.value)}
               className={inputClass}
               placeholder="tu@correo.com"
@@ -171,7 +179,7 @@ export function LoginForm({ initialMode = "login" }: LoginFormProps) {
                 id="password"
                 type={showPassword ? "text" : "password"}
                 value={password}
-                disabled={submitting}
+                disabled={formLocked}
                 onChange={(e) => setPassword(e.target.value)}
                 className={`${inputClass} pr-12`}
                 placeholder="••••••••"
@@ -180,11 +188,12 @@ export function LoginForm({ initialMode = "login" }: LoginFormProps) {
               />
               <button
                 type="button"
+                disabled={formLocked}
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={
                   showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
                 }
-                className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:pointer-events-none"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" />
@@ -205,7 +214,7 @@ export function LoginForm({ initialMode = "login" }: LoginFormProps) {
               <input
                 type="checkbox"
                 checked={rememberMe}
-                disabled={submitting}
+                disabled={formLocked}
                 onChange={(e) => setRememberMe(e.target.checked)}
                 className="size-4 rounded border-line accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               />
@@ -226,7 +235,7 @@ export function LoginForm({ initialMode = "login" }: LoginFormProps) {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={formLocked}
             className="mt-2 h-13 w-full rounded-xl bg-accent text-base font-bold text-white shadow-[0_8px_20px_-8px_rgba(251,120,6,0.7)] transition hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
           >
             {submitting
@@ -243,7 +252,7 @@ export function LoginForm({ initialMode = "login" }: LoginFormProps) {
           {isLogin ? "¿No tienes una cuenta? " : "¿Ya tienes una cuenta? "}
           <button
             type="button"
-            disabled={submitting}
+            disabled={formLocked}
             onClick={() => {
               setMode(isLogin ? "register" : "login");
               setError(null);
