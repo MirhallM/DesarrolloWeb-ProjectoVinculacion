@@ -24,7 +24,7 @@ API_URL=http://localhost:5039
 AUTH_SECRET=ReemplazarConUnaCadenaAleatoriaSegura_Minimo32Caracteres
 ```
 
-> El navegador nunca llama directamente al backend ni a las bases de datos: todas las peticiones del cliente a `/api/products` y `/api/categories` van al mismo origen y Next.js las reenvía a `API_URL` mediante `rewrites()` en `next.config.ts`.
+> El navegador nunca llama directamente al backend ni a las bases de datos: todas las peticiones del cliente a `/api/*` (`/api/products`, `/api/categories`, `/api/catalog/status`, `/api/auth/*`, `/api/favorites/*`) van al mismo origen y Next.js las reenvía a `API_URL` mediante `rewrites()` en `next.config.ts`.
 
 ---
 
@@ -62,6 +62,7 @@ src/
 ├── components/
 │   ├── auth/                 # Formulario de inicio de sesión y creación de cuenta (LoginForm)
 │   ├── catalog/              # Componentes del dominio de catálogo público
+│   │   ├── CatalogFreshnessNotice.tsx # Estado de última sincronización exitosa y aviso de vigencia (US-12)
 │   │   ├── CatalogSection.tsx        # Paginación, ordenamiento, filtros y estados
 │   │   ├── CatalogStates.tsx         # Skeleton de carga, error con reintento y estado vacío
 │   │   ├── FilterSidebar.tsx         # Barra lateral de categorías reales (GET /api/categories)
@@ -70,12 +71,12 @@ src/
 │   │   ├── ProductCard.tsx           # Tarjeta pública y variante de favoritos con soporte "No disponible"
 │   │   └── ProductImagePlaceholder.tsx # Imagen genérica cuando imageUrl es null o falla
 │   ├── favorites/            # Mis Favoritos (FavoritesView con filtros y ConfirmRemoveFavoriteModal)
-│   ├── layout/               # Componentes estructurales (Header con buscador, favoritos y cuenta)
+│   ├── layout/               # Componentes estructurales (Header y SiteFooter con aviso comercial)
 │   └── ui/                   # Componentes visuales compartidos (Logo, Icons)
 ├── lib/
 │   ├── api.ts                # Cliente HTTP centralizado (apiFetch, ApiError con ProblemDetails)
 │   ├── auth.ts               # Servicios de sesión (register, login, logout, me)
-│   ├── catalog.ts            # Servicios tipados (getProducts, getProductById, getCategories)
+│   ├── catalog.ts            # Servicios tipados (getProducts, getProductById, getCategories, getCatalogStatus)
 │   ├── favorites.ts          # Servicios tipados de favoritos (getFavorites, addFavorite, removeFavorite)
 │   ├── store.tsx             # Contexto de interfaz (sesión hidratada, favoritos persistentes y búsqueda)
 │   └── utils.ts              # Funciones utilitarias (formatPrice en Lempiras, formatDate)
