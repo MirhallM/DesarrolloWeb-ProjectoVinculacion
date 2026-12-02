@@ -40,7 +40,7 @@ API REST desarrollada con **ASP.NET Core (.NET 10 / `net10.0`)**, **Entity Frame
 | Comando (desde `backend/src/backend`) | Uso | Qué carga |
 | :--- | :--- | :--- |
 | `dotnet run -- seed` | **Producción y Desarrollo** | Siembra únicamente las tablas `categories` y `category_rules` desde `Data/Seed/categories.json`. Idempotente; seguro para pre-deploy. |
-| `dotnet run -- seed-dev` | **Solo `Development`** | Ejecuta primero `seed` y carga **34 productos de prueba** (prefijo `DEV-`) categorizados con las reglas reales (30 visibles entre disponibles, agotados, con imagen y sin imagen para probar 2 páginas con `pageSize=24` + 4 ocultos para probar reglas de visibilidad). Es idempotente y se bloquea fuera de `Development`. |
+| `dotnet run -- seed-dev` | **Solo `Development`** | Ejecuta primero `seed` y carga **34 productos de prueba** (prefijo `DEV-`) categorizados con las reglas reales (30 visibles entre disponibles, agotados, con imagen y sin imagen para probar 2 páginas con `pageSize=24` + 4 ocultos para probar reglas de visibilidad). Las imágenes son **sintéticas**: un color por categoría y una forma, sin texto. Se generan con SkiaSharp, se guardan en PostgreSQL como cualquier imagen subida y no necesitan red; un producto oculto (`DEV-H01`) también tiene imagen, para comprobar que no se sirve en público. Es idempotente y se bloquea fuera de `Development`. |
 
 ---
 
@@ -127,6 +127,23 @@ El script guarda la llave en los User Secrets del agente y el hash en los del ba
 
 ---
 
+## Imágenes de productos (US-16)
+
+Un administrador asigna, reemplaza o quita la imagen de cada producto desde el botón **«Cambiar imagen»** de la tarjeta del catálogo, que solo ve una sesión con el privilegio `catalog:images:manage`. La API, las reglas de validación y la URL pública están en [`docs/architecture.md`](../docs/architecture.md#41-imágenes-de-productos-us-16).
+
+- Las imágenes se guardan **en PostgreSQL** (`product_images` y `product_image_contents`), no en disco: no hace falta configurar carpetas ni variables.
+- Se procesan con **SkiaSharp** (MIT) en `Images/ProductImageProcessor.cs`: solo JPEG, PNG y WebP, validados por el contenido; hasta 5 MB, 8000 px por lado y 25 MP. Se guardan en WebP de 800 px sin EXIF.
+- SkiaSharp incluye su propia libwebp: hay que mantener los paquetes `SkiaSharp` y `SkiaSharp.NativeAssets.Linux.NoDependencies` actualizados y en la misma versión ([`docs/deployment.md`](../docs/deployment.md#imágenes-de-productos-us-16)).
+
+Para probar a mano (con `dotnet run` en marcha, una cuenta promovida con `admin promote` y su cookie copiada del navegador):
+
+```powershell
+# Desde PowerShell, con curl.exe (no el alias de Invoke-WebRequest). El Origin debe ser el del sitio.
+curl.exe -X PUT "http://localhost:5039/api/admin/products/<id>/image" `
+  -H "Origin: http://localhost:5039" -b "nettes.auth=<cookie>" `
+  -F "file=@foto.jpg" -F "altText=Botella de leche"
+```
+
 ## Pruebas Automatizadas
 
 Desde `backend/`:
@@ -139,7 +156,9 @@ dotnet build Backend.slnx -c Release
 dotnet test --solution Backend.slnx -c Release -- --filter-not-trait "Category=Integration"
 ```
 
-Para incluir las **pruebas de integración contra PostgreSQL real** (crean y borran bases temporales automáticamente):
+Las pruebas de imágenes generan sus archivos en código (`tests/backend.Tests/Images/TestImages.cs`): JPEG, PNG y WebP válidos, un JPEG con EXIF y GPS insertados a mano, un PNG que declara 20000×20000 px, imágenes cortadas, SVG y texto. `ProductImageProcessorTests` y `DevSampleImagesTests` no necesitan PostgreSQL y corren también en el CI de Ubuntu, lo que comprueba la biblioteca nativa de Linux.
+
+Para incluir las **pruebas de integración contra PostgreSQL real** (crean y borran bases temporales automáticamente; `ProductImagesApiIntegrationTests` cubre la API de imágenes):
 
 ```powershell
 $env:BACKEND_TEST_CONNECTION = "Host=localhost;Port=5432;Database=nettes_db;Username=admin;Password=TU_PASSWORD"

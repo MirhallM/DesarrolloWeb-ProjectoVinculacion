@@ -145,13 +145,21 @@ Table favorites {
 Table product_images {
   id uuid [pk]
   product_id uuid [not null, unique, note: 'Una imagen por producto']
-  image_path text [not null, note: 'Ruta en el volumen']
+  content_sha256 varchar(64) [not null, note: 'SHA-256 de los bytes: version de la URL publica y ETag']
+  width integer [not null, note: 'CHECK > 0']
+  height integer [not null, note: 'CHECK > 0']
   alt_text varchar(255)
-  mime_type varchar(100) [not null]
+  mime_type varchar(100) [not null, note: 'Siempre image/webp']
   file_size_bytes bigint [not null, note: 'CHECK > 0']
+  image_path text [not null, default: '', note: 'Obsoleta desde US-16: siempre vacia']
   uploaded_by uuid
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
+}
+
+Table product_image_contents {
+  product_image_id uuid [pk]
+  content bytea [not null, note: 'WebP de 800 px sin EXIF. CHECK octet_length(content) > 0']
 }
 
 Table featured_products {
@@ -232,6 +240,7 @@ Ref: favorites.user_id > users.id [delete: cascade]
 Ref: favorites.product_id > products.id [delete: restrict]
 Ref: product_images.product_id - products.id [delete: cascade]
 Ref: product_images.uploaded_by > users.id [delete: set null]
+Ref: product_image_contents.product_image_id - product_images.id [delete: cascade]
 Ref: featured_products.product_id - products.id [delete: cascade]
 Ref: site_content.updated_by > users.id [delete: set null]
 Ref: sync_run_items.run_id > sync_runs.id [delete: cascade]
@@ -252,6 +261,7 @@ TableGroup catalogo {
   category_rules
   favorites
   product_images
+  product_image_contents
   featured_products
   site_content
   sync_runs
