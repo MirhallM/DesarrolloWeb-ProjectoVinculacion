@@ -141,17 +141,11 @@ export function CatalogFreshnessNotice({
         </span>
         <div className="min-w-0 space-y-1">
           <p className="font-bold text-ink">
-            Existencias pendientes de sincronización reciente
+            Inventario pendiente de actualización reciente
           </p>
           <p className="text-xs leading-relaxed text-ink-soft sm:text-sm">
-            Aún no se registra una sincronización exitosa con tienda. Los
-            estados <strong className="font-semibold text-ink">Disponible</strong>{" "}
-            y <strong className="font-semibold text-ink">Agotado</strong> son de
-            referencia, pueden variar en tienda y{" "}
-            <strong className="font-semibold text-ink">
-              no reservan mercancía
-            </strong>
-            .
+            Los precios y estados mostrados podrían haber cambiado en tienda.
+            Recuerda que consultar el catálogo no reserva mercancía.
           </p>
         </div>
       </div>

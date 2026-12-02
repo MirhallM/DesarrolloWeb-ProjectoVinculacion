@@ -27,8 +27,7 @@ export function SiteFooter() {
           <p>Abierto de lunes a domingo, de 8:00 AM a 9:00 PM.</p>
         </div>
         <p className="mt-3 border-t border-line/70 pt-3 text-xs text-muted">
-          Los precios mostrados están en Lempiras (L) e incluyen ISV. La
-          disponibilidad en línea es informativa, puede cambiar en tienda y no
+          La disponibilidad en línea es informativa, puede cambiar en tienda y no
           reserva mercancía.
         </p>
       </div>

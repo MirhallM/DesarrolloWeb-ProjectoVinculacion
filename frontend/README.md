@@ -60,7 +60,7 @@ src/
 │   ├── layout.tsx            # Root Layout de la aplicación
 │   └── page.tsx              # Página de inicio (/) que renderiza el catálogo público
 ├── components/
-│   ├── auth/                 # Formulario de inicio de sesión y creación de cuenta (LoginForm)
+│   ├── auth/                 # Inicio de sesión, registro y confirmación exitosa (LoginForm, AuthSuccessModal)
 │   ├── catalog/              # Componentes del dominio de catálogo público
 │   │   ├── CatalogFreshnessNotice.tsx # Estado de última sincronización exitosa y aviso de vigencia (US-12)
 │   │   ├── CatalogSection.tsx        # Paginación, ordenamiento, filtros y estados
