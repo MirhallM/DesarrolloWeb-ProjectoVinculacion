@@ -13,6 +13,8 @@ export interface FavoriteItem {
   available: boolean;
   availabilityStatus: FavoriteAvailabilityStatus;
   category: PublicCategoryRef;
+  /** null también cuando el producto quedó oculto: su imagen ya no se sirve en público. */
   imageUrl: string | null;
+  imageAlt: string | null;
   savedAt: string;
 }
