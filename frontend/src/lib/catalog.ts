@@ -2,6 +2,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import type {
   CatalogQueryParams,
   PagedResult,
+  PublicCatalogStatus,
   PublicCategory,
   PublicProduct,
 } from "@/types";
@@ -62,34 +63,66 @@ export async function getCategories(
 }
 
 /**
+ * Obtiene la fecha de la última sincronización exitosa y su vigencia desde GET /api/catalog/status (US-12).
+ */
+export async function getCatalogStatus(
+  options: { signal?: AbortSignal } = {}
+): Promise<PublicCatalogStatus> {
+  return apiFetch<PublicCatalogStatus>("/catalog/status", {
+    cache: "no-store",
+    signal: options.signal,
+  });
+}
+
+/**
  * Carga inicial tolerante a fallos para Server Components:
- * consulta productos y categorías reales en paralelo sin romper el layout si el backend no responde.
+ * consulta productos, categorías y estado de sincronización en paralelo sin romper el layout si el backend no responde.
  */
 export async function getInitialCatalogPage(
   params: CatalogQueryParams = {}
 ): Promise<{
   data: PagedResult<PublicProduct> | null;
   categories: PublicCategory[];
+  status: PublicCatalogStatus | null;
   error: string | null;
   /** true si la API respondió 400 porque el slug de categoría de la URL ya no existe. */
   categoryMissing: boolean;
 }> {
+  const categoriesPromise = getCategories().catch(() => []);
+  const statusPromise = getCatalogStatus().catch(() => null);
+
   try {
-    const [data, categories] = await Promise.all([
+    const [data, categories, status] = await Promise.all([
       getProducts(params),
-      getCategories().catch(() => []),
+      categoriesPromise,
+      statusPromise,
     ]);
-    return { data, categories, error: null, categoryMissing: false };
+    return { data, categories, status, error: null, categoryMissing: false };
   } catch (err) {
+    const [categories, status] = await Promise.all([
+      categoriesPromise,
+      statusPromise,
+    ]);
     if (err instanceof ApiError && isCategoryMissing(err)) {
-      const categories = await getCategories().catch(() => []);
-      return { data: null, categories, error: null, categoryMissing: true };
+      return {
+        data: null,
+        categories,
+        status,
+        error: null,
+        categoryMissing: true,
+      };
     }
     const message =
       err instanceof ApiError
         ? err.message
         : "No fue posible conectar con el catálogo en este momento.";
-    return { data: null, categories: [], error: message, categoryMissing: false };
+    return {
+      data: null,
+      categories,
+      status,
+      error: message,
+      categoryMissing: false,
+    };
   }
 }
 

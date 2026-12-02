@@ -27,6 +27,19 @@ export interface PublicCategory {
   productCount: number;
 }
 
+/**
+ * Estado público de actualidad de las existencias del catálogo (US-12),
+ * obtenido desde GET /api/catalog/status.
+ */
+export interface PublicCatalogStatus {
+  /** Fecha ISO-8601 (UTC) de la última sincronización exitosa (`status = 'succeeded'`), o null si aún no existe ninguna. */
+  lastSyncedAt: string | null;
+  /** true cuando no hay sincronización exitosa previa o superó `staleAfterMinutes`. */
+  isStale: boolean;
+  /** Umbral en minutos a partir del cual los datos se consideran desactualizados. */
+  staleAfterMinutes: number;
+}
+
 export interface PagedResult<T> {
   items: T[];
   page: number;
