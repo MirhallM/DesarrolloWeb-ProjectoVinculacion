@@ -122,6 +122,7 @@ Un producto sin imagen se muestra con una **imagen genérica** y aparece igual e
 | Categoría | Sí | Sí |
 | Imagen | Sí, solo de productos visibles | Sí, también de productos ocultos |
 | Código de artículo | No | Sí |
+| Cantidad de productos del catálogo o de una categoría | No | Sí |
 
 - **Búsqueda pública:** por nombre, sin distinguir mayúsculas ni acentos ("azucar" encuentra "Azúcar"). Cada palabra escrita debe aparecer en el nombre, en cualquier orden. Un texto de menos de 2 caracteres se trata como sin búsqueda; las palabras de 1 carácter dentro de una búsqueda más larga **se conservan** ("leche 1" exige "leche" y "1"). El máximo es de 100 caracteres y 6 palabras. Con búsqueda y sin otro orden, los resultados van por relevancia (similitud con el nombre).
 - **Búsqueda en el panel:** por nombre o por código de artículo, para asignar imágenes.

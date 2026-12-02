@@ -17,8 +17,6 @@ interface FilterSidebarProps {
   onSelect: (slug: string | null) => void;
   availability: AvailabilityFilter;
   onAvailabilityChange: (value: AvailabilityFilter) => void;
-  /** Total de productos con los filtros actuales (el que devuelve la API). */
-  resultCount: number;
   onReset: () => void;
   open: boolean;
   onClose: () => void;
@@ -35,7 +33,6 @@ export function FilterSidebar({
   onSelect,
   availability,
   onAvailabilityChange,
-  resultCount,
   onReset,
   open,
   onClose,
@@ -150,7 +147,7 @@ export function FilterSidebar({
             onClick={onClose}
             className="h-12 rounded-xl bg-accent text-sm font-bold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            Ver {resultCount} {resultCount === 1 ? "producto" : "productos"}
+            Ver productos
           </button>
         </div>
       </aside>

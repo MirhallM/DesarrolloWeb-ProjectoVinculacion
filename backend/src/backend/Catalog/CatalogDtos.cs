@@ -17,11 +17,13 @@ public sealed record PublicProductDto(
     string? ImageUrl,
     string? ImageAlt);
 
-/// <summary>DTO público de categoría con el conteo de productos visibles.</summary>
+/// <summary>
+/// DTO público de categoría. No incluye cuántos productos tiene: es información del negocio que el cliente no necesita
+/// (docs/business-rules.md, sección 7).
+/// </summary>
 public sealed record PublicCategoryDto(
     string Slug,
-    string Name,
-    int ProductCount);
+    string Name);
 
 /// <summary>Respuesta paginada estándar de listados (docs/architecture.md).</summary>
 public sealed record PagedResult<T>(

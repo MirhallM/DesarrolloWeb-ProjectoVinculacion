@@ -329,7 +329,6 @@ export function CatalogSection({
           onSelect={handleCategoryChange}
           availability={filters.availability}
           onAvailabilityChange={handleAvailabilityChange}
-          resultCount={totalCount}
           onReset={resetFilters}
           open={drawerOpen}
           onClose={closeDrawer}
@@ -350,17 +349,16 @@ export function CatalogSection({
                   ? `Resultados para “${filters.q}”`
                   : (selectedCategoryName ?? "Todos los productos")}
               </h2>
-              <p className="mt-1 text-sm text-muted">
-                {loading
-                  ? "Consultando catálogo..."
-                  : error
-                    ? "No fue posible obtener el catálogo."
-                    : categoryMissing
-                      ? "Categoría no disponible."
-                      : `${totalCount} ${
-                          totalCount === 1 ? "producto" : "productos"
-                        }`}
-              </p>
+              {/* Sin la cantidad de productos: el cliente no la necesita (docs/business-rules.md, sección 7). */}
+              {(loading || error || categoryMissing) && (
+                <p className="mt-1 text-sm text-muted">
+                  {loading
+                    ? "Consultando catálogo..."
+                    : error
+                      ? "No fue posible obtener el catálogo."
+                      : "Categoría no disponible."}
+                </p>
+              )}
             </div>
 
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">

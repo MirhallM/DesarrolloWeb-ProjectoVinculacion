@@ -249,7 +249,7 @@ Las tablas y los campos de Aspel SAE (`INVE01`, `PRECIO_X_PROD01`, `STATUS`, `CV
 
 ### 5.2 Qué productos ve el cliente
 
-La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** no se guarda: la calcula la API pública en cada consulta (`PublicCatalogQueries.WhereVisible`, usada por `/api/products` y `/api/categories`) según [`business-rules.md`](business-rules.md#2-estado-y-visibilidad). Un producto se muestra solo si cumple **las cuatro** condiciones:
+La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** no se guarda: la calcula la API pública en cada consulta (`PublicCatalogQueries.WhereVisible`, usada por `/api/products`, la imagen pública y `/api/favorites`) según [`business-rules.md`](business-rules.md#2-estado-y-visibilidad). Un producto se muestra solo si cumple **las cuatro** condiciones:
 
 | Condición | Se guarda como | Un artículo que no la cumple |
 |---|---|---|
@@ -271,7 +271,9 @@ La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** 
 | `available` | `true`: solo disponibles; `false`: solo agotados; omitido: todos. Otro valor: `400` |
 | `sort` | `name`, `price` o `relevance`. Sin `sort`: relevancia si hay búsqueda; si no, `name`. `relevance` sin búsqueda, o con `order=asc`, responde `400` |
 
-`WhereVisible` se aplica siempre antes de los filtros y `totalCount` refleja los filtros. La búsqueda usa `ILIKE` sobre `public.f_unaccent(display_name)`, la misma expresión del índice `ix_products_display_name_search` ([`database-schema.md`](database-schema.md)). En el sitio, los filtros viajan en la URL: `?q=&categoria=&disponibilidad=disponibles|agotados&orden=&pagina=`.
+`WhereVisible` se aplica siempre antes de los filtros y `totalCount` refleja los filtros.
+
+**Cantidad de productos.** El sitio no le dice al cliente cuántos productos hay en el catálogo ni en cada categoría ([`business-rules.md`](business-rules.md#7-qué-se-muestra-públicamente)). `GET /api/categories` devuelve solo `slug` y `name`. `GET /api/products` conserva `totalCount` porque la paginación lo necesita (el sitio muestra «Página X de Y», no el número de productos). La búsqueda usa `ILIKE` sobre `public.f_unaccent(display_name)`, la misma expresión del índice `ix_products_display_name_search` ([`database-schema.md`](database-schema.md)). En el sitio, los filtros viajan en la URL: `?q=&categoria=&disponibilidad=disponibles|agotados&orden=&pagina=`.
 
 **Alternativas descartadas:**
 

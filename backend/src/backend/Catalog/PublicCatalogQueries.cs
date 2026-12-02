@@ -7,7 +7,7 @@ namespace backend.Catalog;
 /// <summary>
 /// Consultas y reglas compartidas del catálogo público.
 /// Centraliza el predicado de visibilidad para garantizar consistencia entre
-/// /api/products, /api/products/{id} y el conteo en /api/categories.
+/// /api/products, /api/products/{id}, la imagen pública y /api/favorites.
 /// </summary>
 public static class PublicCatalogQueries
 {

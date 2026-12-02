@@ -26,10 +26,10 @@ export interface PublicProduct {
   imageAlt: string | null;
 }
 
+/** Categoría pública. La API no publica cuántos productos tiene. */
 export interface PublicCategory {
   slug: string;
   name: string;
-  productCount: number;
 }
 
 export interface PagedResult<T> {

@@ -62,7 +62,7 @@ Al iniciar en modo `Development`, puedes probar los endpoints de tres maneras:
 3. **Endpoints Públicos Disponibles (US-08)**:
    - `GET /api/products?page=1&pageSize=24&sort=name&order=asc` (`sort`: `name` \| `price`; `order`: `asc` \| `desc`; `pageSize` máx. `100`).
    - `GET /api/products/{id}` (`404 ProblemDetails` si no existe o está oculto).
-   - `GET /api/categories` (ordenadas por `position` con `"Otros"` al final y conteo de productos visibles).
+   - `GET /api/categories` (slug y nombre, ordenadas por `position` con `"Otros"` al final; no dice cuántos productos tiene cada una).
 
 ---
 
