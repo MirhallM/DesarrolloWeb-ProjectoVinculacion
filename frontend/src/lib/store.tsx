@@ -26,38 +26,15 @@ import {
   getFavorites,
   removeFavorite,
 } from "@/lib/favorites";
+import { getPublicSiteContent } from "@/lib/site-content";
 import type {
-  Banner,
   FavoriteItem,
   LoginInput,
   PublicProduct,
+  PublicSiteContent,
   RegisterInput,
   UserSession,
 } from "@/types";
-
-const DEFAULT_BANNERS: Banner[] = [
-  {
-    id: "b1",
-    title: "Semana fresca: hasta 30% de descuento en frutas y verduras",
-    subtitle: "Productos recién cosechados, reabastecidos cada mañana.",
-    cta: "Ver ofertas frescas",
-    image:
-      "https://images.unsplash.com/photo-1609126986933-e3c84f19d49c?auto=format&fit=crop&w=1600&q=80",
-    active: true,
-    createdAt: "2026-05-02",
-  },
-  {
-    id: "b2",
-    title: "Pan calientito de nuestra panadería, todos los días",
-    subtitle:
-      "Masa madre, panecillos y pan dulce horneados en tienda desde las 6 a.m.",
-    cta: "Ver la panadería",
-    image:
-      "https://images.unsplash.com/photo-1559811814-e2c57b5e69df?auto=format&fit=crop&w=1600&q=80",
-    active: true,
-    createdAt: "2026-04-21",
-  },
-];
 
 const EMPTY_FAVORITE_ITEMS: FavoriteItem[] = [];
 
@@ -106,7 +83,8 @@ interface Store {
   reloadFavorites: () => Promise<void>;
   toggleFavorite: (id: string, snapshot?: PublicProduct) => void;
   isFavorite: (id: string) => boolean;
-  banners: Banner[];
+  banners: PublicSiteContent[];
+  reloadBanners: () => Promise<void>;
   query: string;
   setQuery: (q: string) => void;
   requireLogin: (next: string, reason?: string) => void;
@@ -126,7 +104,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     error: null,
   });
   const [reloadingFavorites, setReloadingFavorites] = useState<boolean>(false);
-  const [banners] = useState<Banner[]>(DEFAULT_BANNERS);
+  const [banners, setBanners] = useState<PublicSiteContent[]>([]);
   const [query, setQuery] = useState("");
   const [redirectTo, setRedirectTo] = useState("/");
   const [loginReason, setLoginReason] = useState<string | null>(null);
@@ -155,6 +133,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
 
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getPublicSiteContent("banner", { signal: controller.signal })
+      .then((items) => {
+        if (!controller.signal.aborted) {
+          setBanners(items);
+        }
+      })
+      .catch(() => {
+        // Si falla o no hay banners publicados aún, HeroBanner muestra el estado vacío/administrable.
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  const reloadBanners = useCallback(async () => {
+    try {
+      const items = await getPublicSiteContent("banner");
+      setBanners(items);
+    } catch {
+      // Mantiene los banners actuales ante un error transitorio.
+    }
   }, []);
 
   const loadFavoritesForUser = useCallback(
@@ -496,6 +499,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toggleFavorite,
       isFavorite: (id: string) => favorites.includes(id),
       banners,
+      reloadBanners,
       query,
       setQuery,
       requireLogin,
@@ -516,6 +520,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       reloadFavorites,
       toggleFavorite,
       banners,
+      reloadBanners,
       query,
       requireLogin,
       loginReason,

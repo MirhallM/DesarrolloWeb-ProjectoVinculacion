@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -13,7 +12,7 @@ import { useStore } from "@/lib/store";
 
 export function HeroBanner() {
   const { banners, user } = useStore();
-  const active = banners.filter((b) => b.active);
+  const active = banners.filter((b) => Boolean(b.imageUrl));
   const [index, setIndex] = useState(0);
   const count = active.length;
   const current = count ? active[index % count] : undefined;
@@ -57,14 +56,13 @@ export function HeroBanner() {
     >
       <div className="relative h-[340px] sm:h-[380px] lg:h-[420px]">
         {active.map((b, i) => (
-          <Image
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
             key={b.id}
-            src={b.image}
+            src={b.imageUrl!}
             alt=""
-            fill
-            sizes="(min-width: 1280px) 1216px, 100vw"
             loading={i === 0 ? "eager" : "lazy"}
-            className={`object-cover transition-opacity duration-700 ${
+            className={`absolute inset-0 size-full object-cover transition-opacity duration-700 ${
               i === shown ? "opacity-100" : "opacity-0"
             }`}
           />
@@ -81,16 +79,16 @@ export function HeroBanner() {
           <h1 className="mt-3 text-[1.75rem] leading-[1.1] font-extrabold tracking-tight text-balance text-white sm:mt-4 sm:text-5xl sm:leading-[1.08]">
             {current.title}
           </h1>
-          {current.subtitle && (
+          {current.body && (
             <p className="mt-3 max-w-md text-sm leading-relaxed text-white/85 sm:text-lg">
-              {current.subtitle}
+              {current.body}
             </p>
           )}
           <a
             href="#catalogo-productos"
             className="group mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-bold text-white shadow-lg shadow-black/20 transition hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:mt-7 sm:px-6 sm:py-3.5"
           >
-            {current.cta}
+            {current.ctaText || "Ver catálogo"}
             <ArrowRight className="size-4 transition group-hover:translate-x-0.5" />
           </a>
         </div>
