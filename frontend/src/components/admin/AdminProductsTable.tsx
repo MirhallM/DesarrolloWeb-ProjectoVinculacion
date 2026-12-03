@@ -197,18 +197,26 @@ export function AdminProductsTable({
 
       {/* Tabla compacta para tablet/escritorio (>= md) ajustada al ancho disponible */}
       <div className="hidden md:block">
-        <table className="w-full table-fixed text-left text-sm">
+        <table className="w-full text-left text-sm">
           <thead className="bg-canvas/60 text-[11px] font-semibold tracking-wide text-muted uppercase">
             <tr>
-              <th className="w-[34%] py-3 pr-2 pl-5 font-semibold">Producto</th>
-              <th className="w-[13%] px-2 py-3 font-semibold">Código</th>
-              <th className="hidden w-[16%] px-2 py-3 font-semibold 2xl:table-cell">
+              <th className="py-3 pr-2 pl-5 font-semibold">Producto</th>
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Código
+              </th>
+              <th className="hidden w-px px-2 py-3 font-semibold whitespace-nowrap 2xl:table-cell">
                 Categoría
               </th>
-              <th className="w-[11%] px-2 py-3 font-semibold">Precio</th>
-              <th className="w-[9%] px-2 py-3 font-semibold">Exist.</th>
-              <th className="w-[12%] px-2 py-3 font-semibold">Catálogo</th>
-              <th className="w-[21%] py-3 pr-5 pl-2 text-right font-semibold 2xl:w-[15%]">
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Precio
+              </th>
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Exist.
+              </th>
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Catálogo
+              </th>
+              <th className="w-px py-3 pr-5 pl-2 text-right font-semibold whitespace-nowrap">
                 Acciones
               </th>
             </tr>
@@ -229,7 +237,7 @@ export function AdminProductsTable({
                       : "hover:bg-canvas/45"
                   }`}
                 >
-                  <td className="py-3 pr-2 pl-5">
+                  <td className="max-w-[180px] py-3 pr-2 pl-5 lg:max-w-[240px] 2xl:max-w-[280px]">
                     <div className="flex items-center gap-2.5">
                       <AdminProductThumbnail product={product} />
                       <div className="min-w-0 flex-1">
@@ -249,26 +257,26 @@ export function AdminProductsTable({
                     </div>
                   </td>
 
-                  <td className="px-2 py-3 font-mono text-xs text-ink-soft">
+                  <td className="w-px px-2 py-3 font-mono text-xs whitespace-nowrap text-ink-soft">
                     <span
-                      className="inline-block max-w-full truncate rounded bg-canvas px-1.5 py-0.5 align-middle whitespace-pre ring-1 ring-line"
+                      className="inline-block rounded bg-canvas px-1.5 py-0.5 align-middle whitespace-pre ring-1 ring-line"
                       title={product.code}
                     >
                       {product.code}
                     </span>
                   </td>
 
-                  <td className="hidden px-2 py-3 text-ink-soft 2xl:table-cell">
+                  <td className="hidden w-px max-w-[140px] px-2 py-3 text-ink-soft 2xl:table-cell">
                     <span className="block truncate" title={product.category.name}>
                       {product.category.name}
                     </span>
                   </td>
 
-                  <td className="px-2 py-3 font-semibold whitespace-nowrap text-ink tabular-nums">
+                  <td className="w-px px-2 py-3 font-semibold whitespace-nowrap text-ink tabular-nums">
                     {formatPrice(product.publicPrice)}
                   </td>
 
-                  <td className="px-2 py-3 font-semibold whitespace-nowrap tabular-nums">
+                  <td className="w-px px-2 py-3 font-semibold whitespace-nowrap tabular-nums">
                     <span
                       className={
                         product.stock <= 0 ? "text-red-600" : "text-ink"
@@ -278,7 +286,7 @@ export function AdminProductsTable({
                     </span>
                   </td>
 
-                  <td className="px-2 py-3 whitespace-nowrap">
+                  <td className="w-px px-2 py-3 whitespace-nowrap">
                     <div title={describeVisibilityStatus(product.visibilityStatus)}>
                       <AdminStatusPill
                         on={product.isVisible}
@@ -288,7 +296,7 @@ export function AdminProductsTable({
                     </div>
                   </td>
 
-                  <td className="py-3 pr-5 pl-2 text-right whitespace-nowrap">
+                  <td className="w-px py-3 pr-5 pl-2 text-right whitespace-nowrap">
                     <div className="inline-flex items-center justify-end gap-1.5">
                       {onManageImage && (
                         <button
