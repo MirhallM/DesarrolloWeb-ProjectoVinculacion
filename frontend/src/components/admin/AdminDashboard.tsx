@@ -607,7 +607,7 @@ export function AdminDashboard() {
               <AdminFeaturedSection onFeedback={setFeedback} />
             </div>
           ) : (
-            <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
+            <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_360px]">
               <AdminCard
                 title="Inventario sincronizado"
                 description="Busca por nombre, descripción original de Aspel o código CVE_ART y selecciona un producto para ver su detalle e imagen."
@@ -644,9 +644,6 @@ export function AdminDashboard() {
                     loading={productsLoading || !productsData}
                     selectedProductId={selectedProduct?.id ?? null}
                     onSelectProduct={handleSelectProduct}
-                    onManageImage={
-                      canManageImages ? handleOpenImageDialog : undefined
-                    }
                     onPageChange={handlePageChange}
                     onResetFilters={handleResetFilters}
                   />

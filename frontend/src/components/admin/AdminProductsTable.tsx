@@ -16,7 +16,6 @@ export interface AdminProductsTableProps {
   loading?: boolean;
   selectedProductId?: string | null;
   onSelectProduct: (product: AdminProduct) => void;
-  onManageImage?: (product: AdminProduct) => void;
   onPageChange: (nextPage: number) => void;
   onResetFilters: () => void;
 }
@@ -67,7 +66,6 @@ export function AdminProductsTable({
   loading = false,
   selectedProductId = null,
   onSelectProduct,
-  onManageImage,
   onPageChange,
   onResetFilters,
 }: AdminProductsTableProps) {
@@ -162,18 +160,6 @@ export function AdminProductsTable({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {onManageImage && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onManageImage(product);
-                      }}
-                      className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-accent"
-                    >
-                      {product.image ? "Imagen" : "Subir"}
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -203,9 +189,6 @@ export function AdminProductsTable({
               <th className="py-3 pr-2 pl-5 font-semibold">Producto</th>
               <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
                 Código
-              </th>
-              <th className="hidden w-px px-2 py-3 font-semibold whitespace-nowrap 2xl:table-cell">
-                Categoría
               </th>
               <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
                 Precio
@@ -237,8 +220,8 @@ export function AdminProductsTable({
                       : "hover:bg-canvas/45"
                   }`}
                 >
-                  <td className="max-w-[180px] py-3 pr-2 pl-5 lg:max-w-[240px] 2xl:max-w-[280px]">
-                    <div className="flex items-center gap-2.5">
+                  <td className="max-w-0 py-3 pr-2 pl-5">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <AdminProductThumbnail product={product} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-ink" title={title}>
@@ -250,7 +233,7 @@ export function AdminProductsTable({
                         >
                           {product.description || "Sin descripción Aspel"}
                         </p>
-                        <p className="truncate text-[11px] text-muted 2xl:hidden">
+                        <p className="truncate text-[11px] text-muted">
                           {product.category.name}
                         </p>
                       </div>
@@ -263,12 +246,6 @@ export function AdminProductsTable({
                       title={product.code}
                     >
                       {product.code}
-                    </span>
-                  </td>
-
-                  <td className="hidden w-px max-w-[140px] px-2 py-3 text-ink-soft 2xl:table-cell">
-                    <span className="block truncate" title={product.category.name}>
-                      {product.category.name}
                     </span>
                   </td>
 
@@ -297,34 +274,20 @@ export function AdminProductsTable({
                   </td>
 
                   <td className="w-px py-3 pr-5 pl-2 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      {onManageImage && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onManageImage(product);
-                          }}
-                          className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-accent"
-                        >
-                          {product.image ? "Imagen" : "Subir"}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectProduct(product);
-                        }}
-                        className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-brand ${
-                          selected
-                            ? "bg-brand text-white"
-                            : "border border-line bg-white text-ink hover:border-brand hover:text-brand-dark"
-                        }`}
-                      >
-                        {selected ? "Activo" : "Ver"}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectProduct(product);
+                      }}
+                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-brand ${
+                        selected
+                          ? "bg-brand text-white"
+                          : "border border-line bg-white text-ink hover:border-brand hover:text-brand-dark"
+                      }`}
+                    >
+                      {selected ? "Activo" : "Ver"}
+                    </button>
                   </td>
                 </tr>
               );
