@@ -52,6 +52,7 @@ cd frontend
 ```text
 src/
 ├── app/                      # Enrutamiento App Router y layouts
+│   ├── admin/                # Consola administrativa protegida (/admin) con loading.tsx
 │   ├── catalogo/             # Catálogo público (/catalogo) con loading.tsx y error.tsx
 │   ├── favorites/            # Vista de productos favoritos del usuario (/favorites)
 │   ├── login/                # Inicio de sesión y registro (/login, /login?modo=registro)
@@ -60,6 +61,7 @@ src/
 │   ├── layout.tsx            # Root Layout de la aplicación
 │   └── page.tsx              # Página de inicio (/) que renderiza el catálogo público
 ├── components/
+│   ├── admin/                # Panel administrativo (AdminDashboard, filtros, tabla, inspector, diálogo de imágenes y avisos)
 │   ├── auth/                 # Inicio de sesión, registro y confirmación exitosa (LoginForm, AuthSuccessModal)
 │   ├── catalog/              # Componentes del dominio de catálogo público
 │   │   ├── CatalogFreshnessNotice.tsx # Estado de última sincronización exitosa y aviso de vigencia (US-12)
@@ -74,13 +76,17 @@ src/
 │   ├── layout/               # Componentes estructurales (Header y SiteFooter con aviso comercial)
 │   └── ui/                   # Componentes visuales compartidos (Logo, Icons)
 ├── lib/
+│   ├── admin-catalog.ts      # Servicios administrativos de inventario (verifyAdminAccess, getAdminProducts, resumen)
+│   ├── admin-images.ts       # Carga, texto alternativo y eliminación de imágenes de productos
 │   ├── api.ts                # Cliente HTTP centralizado (apiFetch, ApiError con ProblemDetails)
 │   ├── auth.ts               # Servicios de sesión (register, login, logout, me)
 │   ├── catalog.ts            # Servicios tipados (getProducts, getProductById, getCategories, getCatalogStatus)
 │   ├── favorites.ts          # Servicios tipados de favoritos (getFavorites, addFavorite, removeFavorite)
+│   ├── image-resize.ts       # Redimensionamiento en navegador previo a subir imágenes
 │   ├── store.tsx             # Contexto de interfaz (sesión hidratada, favoritos persistentes y búsqueda)
 │   └── utils.ts              # Funciones utilitarias (formatPrice en Lempiras, formatDate)
 └── types/
+    ├── admin.ts              # Contratos administrativos de inventario, visibilidad y métricas
     ├── auth.ts               # Contratos de autenticación y sesión
     ├── catalog.ts            # Contratos DTO públicos que mapean las respuestas del backend .NET
     ├── favorites.ts          # Contratos de productos favoritos y estado de disponibilidad

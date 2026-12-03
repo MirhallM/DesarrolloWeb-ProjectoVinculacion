@@ -83,6 +83,11 @@ La autenticación utiliza **ASP.NET Core Identity** con **cookie cifrada `HttpOn
   - `User`: privilegio `favorites:manage`.
   - `Admin`: privilegios `admin:access`, `catalog:images:manage`, `catalog:featured:manage`, `site:content:manage` y `favorites:manage`.
   - Todo controlador bajo `/api/admin/*` queda protegido automáticamente por `AdminRouteConvention` + `[RequireAdmin]` (`401` sin sesión válida o cuenta inactiva; `403` si es `User` o si su rol `Admin` fue revocado en PostgreSQL). Endpoint de verificación: `GET /api/admin/access`.
+  - **Catálogo administrativo (`/api/admin/products`, US-17)**:
+    - `GET /api/admin/products` → listado paginado del inventario completo (visibles y ocultos) con búsqueda por nombre, descripción Aspel o código `CVE_ART`, y filtros `category`, `visibility` (`all` \| `visible` \| `hidden`), `hasImage` y `available`.
+    - `GET /api/admin/products/{id}` → detalle con código, descripción original, existencia numérica (`stock`), motivo de visibilidad e imagen administrativa.
+    - `GET /api/admin/products/categories` → categorías con conteos totales y visibles exclusivos del panel.
+    - `GET /api/admin/products/summary` → métricas generales del inventario, cobertura de imágenes y vigencia de sincronización.
 - **Primera cuenta administradora (consola desde `backend/src/backend`)**:
   ```powershell
   # Registrar primero el correo en /login?modo=registro y luego promoverlo:

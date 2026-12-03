@@ -13,7 +13,7 @@ const normalizePath = (p: string | null) => (p ?? "/").replace(/(.)\/$/, "$1");
 export function SiteFooter() {
   const pathname = normalizePath(usePathname());
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname.startsWith("/admin")) {
     return null;
   }
 

@@ -63,7 +63,8 @@ public static class CatalogSearch
     /// <summary>Patrón <c>%palabra%</c> para ILIKE ... ESCAPE '\'.</summary>
     public static string ToContainsPattern(string escapedTerm) => $"%{escapedTerm}%";
 
-    private static string EscapeLikePattern(string term) =>
+    /// <summary>Escapa <c>\</c>, <c>%</c> y <c>_</c> para usarlos de forma literal en <c>ILIKE ... ESCAPE '\'</c>.</summary>
+    public static string EscapeLikePattern(string term) =>
         term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     // Stubs para HasDbFunction: solo se traducen a SQL, nunca se ejecutan en C#.

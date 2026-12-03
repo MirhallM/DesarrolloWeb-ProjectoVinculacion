@@ -28,6 +28,13 @@ public static class ProductImageUrls
     public static string BuildAdminContent(Guid productId) =>
         $"/api/admin/products/{productId:D}/image/content";
 
+    /// <summary>
+    /// URL de administración con huella de versión en query string para forzar al navegador a refrescar la miniatura
+    /// en cuanto se reemplaza la imagen, funcionando también para productos ocultos.
+    /// </summary>
+    public static string BuildAdminContent(Guid productId, string contentSha256) =>
+        $"/api/admin/products/{productId:D}/image/content?v={contentSha256}";
+
     /// <summary>Un SHA-256 en hexadecimal en minúsculas, como lo guarda el servidor.</summary>
     public static bool IsValidSha256(string? value) =>
         value is { Length: 64 } && value.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
