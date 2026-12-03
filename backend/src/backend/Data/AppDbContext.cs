@@ -38,6 +38,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<SiteContent> SiteContent => Set<SiteContent>();
 
+    /// <summary>Bytes de las imágenes de banners y promociones (US-18).</summary>
+    public DbSet<SiteContentImageContent> SiteContentImageContents => Set<SiteContentImageContent>();
+
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
 
     /// <summary>Área de preparación de la sincronización: artículos recibidos en lotes, antes de aplicarlos.</summary>
@@ -364,12 +367,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 t.HasCheckConstraint(
                     "ck_site_content_dates",
                     "end_at IS NULL OR start_at IS NULL OR end_at > start_at");
+                t.HasCheckConstraint(
+                    "ck_site_content_display_order",
+                    "display_order >= 1");
             });
 
             content.HasKey(c => c.Id);
 
             content.Property(c => c.ContentType).HasMaxLength(50).IsRequired();
             content.Property(c => c.Title).HasMaxLength(200).IsRequired();
+            content.Property(c => c.CtaText).HasMaxLength(80);
+            content.Property(c => c.DisplayOrder).HasDefaultValue(1);
+            content.Property(c => c.ContentSha256).HasMaxLength(64);
+            content.Property(c => c.MimeType).HasMaxLength(100);
             content.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
             content.Property(c => c.UpdatedAt).HasDefaultValueSql("now()");
 
@@ -379,6 +389,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithMany()
                 .HasForeignKey(c => c.UpdatedBy)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<SiteContentImageContent>(bytes =>
+        {
+            bytes.ToTable("site_content_image_contents", t =>
+            {
+                t.HasCheckConstraint("ck_site_content_image_contents_non_empty", "octet_length(content) > 0");
+            });
+
+            bytes.HasKey(b => b.SiteContentId);
+            bytes.Property(b => b.Content).IsRequired();
+
+            bytes.HasOne<SiteContent>()
+                .WithOne()
+                .HasForeignKey<SiteContentImageContent>(b => b.SiteContentId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

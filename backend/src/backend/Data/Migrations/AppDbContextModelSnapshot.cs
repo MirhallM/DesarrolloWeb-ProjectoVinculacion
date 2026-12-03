@@ -691,6 +691,11 @@ namespace backend.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body");
 
+                    b.Property<string>("ContentSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_sha256");
+
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -703,9 +708,28 @@ namespace backend.Data.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<string>("CtaText")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("cta_text");
+
+                    b.Property<int>("DisplayOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("display_order");
+
                     b.Property<DateTime?>("EndAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("end_at");
+
+                    b.Property<long?>("FileSizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size_bytes");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
 
                     b.Property<string>("ImagePath")
                         .HasColumnType("text")
@@ -714,6 +738,11 @@ namespace backend.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
+
+                    b.Property<string>("MimeType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("mime_type");
 
                     b.Property<DateTime?>("StartAt")
                         .HasColumnType("timestamp with time zone")
@@ -735,6 +764,10 @@ namespace backend.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
                     b.HasKey("Id")
                         .HasName("pk_site_content");
 
@@ -749,6 +782,28 @@ namespace backend.Data.Migrations
                             t.HasCheckConstraint("ck_site_content_content_type", "content_type IN ('banner', 'promotion')");
 
                             t.HasCheckConstraint("ck_site_content_dates", "end_at IS NULL OR start_at IS NULL OR end_at > start_at");
+
+                            t.HasCheckConstraint("ck_site_content_display_order", "display_order >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("backend.Data.Entities.SiteContentImageContent", b =>
+                {
+                    b.Property<Guid>("SiteContentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_content_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.HasKey("SiteContentId")
+                        .HasName("pk_site_content_image_contents");
+
+                    b.ToTable("site_content_image_contents", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_site_content_image_contents_non_empty", "octet_length(content) > 0");
                         });
                 });
 
@@ -1030,6 +1085,16 @@ namespace backend.Data.Migrations
                         .HasForeignKey("UpdatedBy")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_site_content_users_updated_by");
+                });
+
+            modelBuilder.Entity("backend.Data.Entities.SiteContentImageContent", b =>
+                {
+                    b.HasOne("backend.Data.Entities.SiteContent", null)
+                        .WithOne()
+                        .HasForeignKey("backend.Data.Entities.SiteContentImageContent", "SiteContentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_site_content_image_contents_site_content_site_content_id");
                 });
 
             modelBuilder.Entity("backend.Data.Entities.SyncRunItem", b =>

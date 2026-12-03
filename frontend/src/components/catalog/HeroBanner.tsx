@@ -1,19 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
 } from "@/components/ui/Icons";
 import { useStore } from "@/lib/store";
+import type { PublicSiteContent } from "@/types";
 
-export function HeroBanner() {
+export function HeroBanner({
+  initialBanners = [],
+}: {
+  initialBanners?: PublicSiteContent[];
+}) {
   const { banners, user } = useStore();
-  const active = banners.filter((b) => b.active);
+  const source = banners.length > 0 ? banners : initialBanners;
+  const active = source.filter((b) => Boolean(b.imageUrl));
   const [index, setIndex] = useState(0);
   const count = active.length;
   const current = count ? active[index % count] : undefined;
@@ -25,6 +29,8 @@ export function HeroBanner() {
   }, [count]);
 
   if (!current) {
+    if (!user?.isAdmin) return null;
+
     return (
       <div className="flex h-[260px] w-full flex-col items-center justify-center rounded-3xl border-2 border-dashed border-brand/40 bg-brand-50 px-6 text-center sm:h-[340px]">
         <ImagePlus className="size-8 text-brand-dark" />
@@ -34,14 +40,12 @@ export function HeroBanner() {
         <p className="mt-1 text-sm text-ink-soft">
           Activa un banner en el panel de administración para mostrarlo aquí.
         </p>
-        {user?.isAdmin && (
-          <Link
-            href="/admin"
-            className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Gestionar banners
-          </Link>
-        )}
+        <Link
+          href="/admin"
+          className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Gestionar banners
+        </Link>
       </div>
     );
   }
@@ -57,14 +61,13 @@ export function HeroBanner() {
     >
       <div className="relative h-[340px] sm:h-[380px] lg:h-[420px]">
         {active.map((b, i) => (
-          <Image
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
             key={b.id}
-            src={b.image}
+            src={b.imageUrl!}
             alt=""
-            fill
-            sizes="(min-width: 1280px) 1216px, 100vw"
             loading={i === 0 ? "eager" : "lazy"}
-            className={`object-cover transition-opacity duration-700 ${
+            className={`absolute inset-0 size-full object-cover transition-opacity duration-700 ${
               i === shown ? "opacity-100" : "opacity-0"
             }`}
           />
@@ -81,18 +84,11 @@ export function HeroBanner() {
           <h1 className="mt-3 text-[1.75rem] leading-[1.1] font-extrabold tracking-tight text-balance text-white sm:mt-4 sm:text-5xl sm:leading-[1.08]">
             {current.title}
           </h1>
-          {current.subtitle && (
+          {current.body && (
             <p className="mt-3 max-w-md text-sm leading-relaxed text-white/85 sm:text-lg">
-              {current.subtitle}
+              {current.body}
             </p>
           )}
-          <a
-            href="#catalogo-productos"
-            className="group mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-bold text-white shadow-lg shadow-black/20 transition hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:mt-7 sm:px-6 sm:py-3.5"
-          >
-            {current.cta}
-            <ArrowRight className="size-4 transition group-hover:translate-x-0.5" />
-          </a>
         </div>
       </div>
 

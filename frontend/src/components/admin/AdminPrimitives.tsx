@@ -89,7 +89,7 @@ export function AdminStat({
       : 100;
 
   return (
-    <div className="rounded-2xl bg-white p-4 ring-1 ring-line sm:p-5">
+    <div className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(31,36,33,0.05)] ring-1 ring-line sm:p-5">
       <p className="text-sm font-medium text-muted">{label}</p>
       <p className="mt-2 text-3xl font-extrabold text-ink tabular-nums">
         {value.toLocaleString("es-HN")}
@@ -124,7 +124,7 @@ export function AdminCard({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-line">
+    <section className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(31,36,33,0.05)] ring-1 ring-line">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-ink">{title}</h2>
@@ -153,8 +153,10 @@ export function AdminStatusPill({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-        on ? "bg-brand-50 text-brand-deep" : "bg-canvas text-muted"
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${
+        on
+          ? "bg-brand-50 text-brand-deep ring-brand/35"
+          : "bg-canvas text-muted ring-line"
       }`}
     >
       <span

@@ -314,14 +314,20 @@ Se escribe en la misma transacción que `product_images`. PostgreSQL guarda los 
 | `id` | `uuid` | Llave primaria |
 | `content_type` | `varchar(50)` | `NOT NULL`, `CHECK (content_type IN ('banner', 'promotion'))` |
 | `title` | `varchar(200)` | `NOT NULL` |
-| `body` | `text` | Texto de la promoción |
-| `image_path` | `text` | Ruta de la imagen |
+| `body` | `text` | Texto descriptivo de la promoción o banner |
+| `cta_text` | `varchar(120)` | Texto breve de llamado o etiqueta opcional |
+| `image_path` | `text` | Ruta heredada (opcional) |
+| `image_content_type` | `varchar(100)` | MIME de la imagen procesada (`image/webp`), cuando tiene imagen |
+| `image_content_sha256` | `varchar(64)` | Huella SHA-256 de la imagen para URLs inmutables y caché |
+| `width`, `height` | `integer` | Dimensiones reales de la imagen WebP (`CHECK > 0` o nulas) |
+| `size_bytes` | `bigint` | Tamaño de la imagen en bytes |
 | `is_active` | `boolean` | `NOT NULL`, por defecto `true` |
+| `display_order` | `integer` | `NOT NULL`, por defecto `0` (`CHECK (display_order >= 0)`) |
 | `start_at`, `end_at` | `timestamptz` | Vigencia. `CHECK (end_at IS NULL OR start_at IS NULL OR end_at > start_at)` |
 | `updated_by` | `uuid` | FK a `users(id)`, `ON DELETE SET NULL` |
 | `created_at`, `updated_at` | `timestamptz` | `NOT NULL` |
 
-Índice sobre `(is_active, content_type, start_at, end_at)`. Qué campos son obligatorios según el tipo (por ejemplo, la vigencia de una promoción) se valida en el backend.
+Índice sobre `(is_active, content_type, start_at, end_at)`. Los bytes de la imagen se almacenan en la tabla separada `site_content_image_contents` (`site_content_id` PK/FK con `ON DELETE CASCADE`, `content bytea`) para evitar cargar `bytea` en listados. Qué campos son obligatorios según el tipo (por ejemplo, banner requiere imagen) se valida en `SiteContentRules`.
 
 ### `sync_runs`
 
@@ -368,7 +374,7 @@ Llave primaria `(run_id, code)`: un código repetido dentro de la corrida lo rec
 
 ## 5. Fuera de este esquema
 
-El área de preparación de la sincronización es `sync_run_items` (US-06, migración `AddSyncStaging`). Como el agente envía el inventario completo en cada corrida, no hace falta ampliarla para un envío incremental (ver la decisión en [architecture.md](architecture.md#9-decisiones-registradas)). US-07 agregó a `sync_runs` las columnas `products_deactivated_by_status` y `rules_fingerprint` (migración `AddRulesFingerprintAndStatusDeactivations`). US-16 agregó a `product_images` las columnas `content_sha256`, `width` y `height`, y la tabla `product_image_contents` (migración `StoreProductImagesInDatabase`, que borra las filas anteriores de `product_images`: solo existían las de `seed-dev`, con URLs de prueba).
+El área de preparación de la sincronización es `sync_run_items` (US-06, migración `AddSyncStaging`). Como el agente envía el inventario completo en cada corrida, no hace falta ampliarla para un envío incremental (ver la decisión en [architecture.md](architecture.md#9-decisiones-registradas)). US-07 agregó a `sync_runs` las columnas `products_deactivated_by_status` y `rules_fingerprint` (migración `AddRulesFingerprintAndStatusDeactivations`). US-16 agregó a `product_images` las columnas `content_sha256`, `width` y `height`, y la tabla `product_image_contents` (migración `StoreProductImagesInDatabase`, que borra las filas anteriores de `product_images`: solo existían las de `seed-dev`, con URLs de prueba). US-18 agregó en `site_content` los metadatos de imagen (`cta_text`, `display_order`, `image_content_type`, `image_content_sha256`, `width`, `height`, `size_bytes`) y la tabla `site_content_image_contents` (`bytea`, migración `AddSiteContentImageStorage`).
 
 ## 6. Implementación con Entity Framework Core
 
@@ -378,7 +384,7 @@ El área de preparación de la sincronización es `sync_run_items` (US-06, migra
 |---|---|
 | `backend/src/backend/Data/AppDbContext.cs` | Hereda de `IdentityDbContext<AppUser, AppRole, Guid>`. Configura tablas, llaves, índices, restricciones y la semilla de roles y categorías. Llena `created_at` y `updated_at` al guardar. |
 | `backend/src/backend/Data/SnakeCaseNaming.cs` | Convierte a `snake_case` tablas, columnas, llaves e índices, y quita el prefijo `AspNet` de las tablas de Identity. |
-| `backend/src/backend/Data/Entities/` | Entidades: `AppUser`, `AppRole`, `Category`, `CategoryRule`, `Product`, `Favorite`, `ProductImage`, `ProductImageContent`, `FeaturedProduct`, `SiteContent`, `SyncRun`, `SyncRunItem`. |
+| `backend/src/backend/Data/Entities/` | Entidades: `AppUser`, `AppRole`, `Category`, `CategoryRule`, `Product`, `Favorite`, `ProductImage`, `ProductImageContent`, `FeaturedProduct`, `SiteContent`, `SiteContentImageContent`, `SyncRun`, `SyncRunItem`. |
 | `backend/src/backend/Data/Migrations/` | Migraciones generadas con `dotnet ef`. |
 
 Notas:
