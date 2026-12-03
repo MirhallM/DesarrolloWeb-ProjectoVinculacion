@@ -175,6 +175,18 @@ public sealed class ProductImageProcessorTests
         AssertRejected(new byte[ProductImageProcessor.MaxUploadBytes + 1], ProductImageProblemTypes.TooLarge);
     }
 
+    [Fact]
+    public void Reduce_un_banner_hasta_el_maximo_de_1600_px_conservando_proporcion()
+    {
+        var result = ProductImageProcessor.Process(
+            TestImages.Jpeg(2400, 900),
+            ProductImageProcessor.BannerOutputMaxSide);
+
+        Assert.Equal(1600, result.Width);
+        Assert.Equal(600, result.Height);
+        Assert.True(TestImages.IsWebp(result.Content));
+    }
+
     private static void AssertRejected(byte[] input, string problemType)
     {
         var ex = Assert.Throws<InvalidProductImageException>(() => ProductImageProcessor.Process(input));

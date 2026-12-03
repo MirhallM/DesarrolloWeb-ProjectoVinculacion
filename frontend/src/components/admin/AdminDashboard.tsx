@@ -6,9 +6,12 @@ import {
   AlertTriangle,
   Clock,
   ExternalLink,
+  ImageIcon,
   LogOut,
   Package,
   RefreshCw,
+  Star,
+  X,
 } from "@/components/ui/Icons";
 import { Logo } from "@/components/ui/Logo";
 import {
@@ -19,7 +22,8 @@ import {
   verifyAdminAccess,
 } from "@/lib/admin-catalog";
 import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
-import { DEFAULT_PAGE_SIZE } from "@/lib/catalog";
+import { FEATURED_PRODUCTS_PERMISSION } from "@/lib/featured";
+import { SITE_CONTENT_PERMISSION } from "@/lib/site-content";
 import { ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import type {
@@ -43,18 +47,39 @@ import {
   type AdminInventoryFilterState,
 } from "./AdminProductFilters";
 import { AdminProductInspector } from "./AdminProductInspector";
+import { AdminFeaturedSection } from "./AdminFeaturedSection";
 import { AdminProductsTable } from "./AdminProductsTable";
+import { AdminSiteContentSection } from "./AdminSiteContentSection";
 import { ProductImageDialog } from "./ProductImageDialog";
 
-type AdminSectionId = "products";
+type AdminSectionId = "products" | "content" | "featured";
 
-const NAV_ITEMS: { id: AdminSectionId; label: string; icon: ReactNode }[] = [
-  {
-    id: "products",
-    label: "Productos e imágenes",
-    icon: <Package className="size-[18px]" />,
-  },
-];
+const NAV_ITEMS: {
+  id: AdminSectionId;
+  label: string;
+  icon: ReactNode;
+  permission?: string;
+}[] = [
+    {
+      id: "products",
+      label: "Productos e imágenes",
+      icon: <Package className="size-[18px]" />,
+    },
+    {
+      id: "content",
+      label: "Banners y anuncios",
+      icon: <ImageIcon className="size-[18px]" />,
+      permission: SITE_CONTENT_PERMISSION,
+    },
+    {
+      id: "featured",
+      label: "Productos destacados",
+      icon: <Star className="size-[18px]" />,
+      permission: FEATURED_PRODUCTS_PERMISSION,
+    },
+  ];
+
+const ADMIN_PAGE_SIZE = 10;
 
 const syncDateFormatter = new Intl.DateTimeFormat("es-HN", {
   dateStyle: "medium",
@@ -81,7 +106,7 @@ interface AccessVerification {
  * Verifica el rol `Admin` tanto en el contexto de sesión como contra `GET /api/admin/access` en PostgreSQL.
  */
 export function AdminDashboard() {
-  const { authLoading, user, requireLogin, logout } = useStore();
+  const { authLoading, user, requireLogin, logout, reloadBanners } = useStore();
   const [section, setSection] = useState<AdminSectionId>("products");
   const [accessState, setAccessState] = useState<AccessVerification | null>(
     null
@@ -213,7 +238,7 @@ export function AdminDashboard() {
     getAdminProducts(
       {
         page,
-        pageSize: DEFAULT_PAGE_SIZE,
+        pageSize: ADMIN_PAGE_SIZE,
         search: debouncedSearch,
         category: filters.category || undefined,
         visibility: filters.visibility,
@@ -400,11 +425,16 @@ export function AdminDashboard() {
     );
   }
 
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) =>
+      !item.permission ||
+      (accessState?.permissions.includes(item.permission) ?? false)
+  );
   const currentNav =
-    NAV_ITEMS.find((item) => item.id === section) ?? NAV_ITEMS[0];
+    visibleNavItems.find((item) => item.id === section) ?? visibleNavItems[0];
 
   return (
-    <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[264px_1fr]">
+    <div className="admin-panel min-h-dvh bg-canvas lg:grid lg:grid-cols-[264px_1fr]">
       <aside className="flex flex-col bg-panel text-white lg:sticky lg:top-0 lg:h-dvh">
         <div className="flex items-center gap-3 px-5 py-4 lg:py-5">
           <Logo className="h-9" eager />
@@ -428,7 +458,7 @@ export function AdminDashboard() {
           <p className="hidden px-3 pb-2 text-[11px] font-bold tracking-[0.14em] text-white/35 uppercase lg:block">
             Catálogo
           </p>
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const active = section === item.id;
             return (
               <button
@@ -436,11 +466,10 @@ export function AdminDashboard() {
                 type="button"
                 onClick={() => setSection(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                  active
-                    ? "bg-white/10 text-white"
-                    : "text-white/60 hover:bg-white/5 hover:text-white"
-                }`}
+                className={`relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${active
+                  ? "bg-white/10 text-white"
+                  : "text-white/60 hover:bg-white/5 hover:text-white"
+                  }`}
               >
                 {active && (
                   <span className="absolute top-2 bottom-2 left-0 hidden w-1 rounded-r bg-brand lg:block" />
@@ -566,66 +595,110 @@ export function AdminDashboard() {
             </>
           )}
 
-          <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
-            <AdminCard
-              title="Inventario sincronizado"
-              description="Busca por nombre, descripción original de Aspel o código CVE_ART y selecciona un producto para ver su detalle e imagen."
-            >
-              <AdminProductFilters
-                filters={filters}
-                categories={categories}
-                totalCount={productsData?.totalCount ?? 0}
-                loading={productsLoading || !productsData}
-                onChange={handleFiltersChange}
-                onReset={handleResetFilters}
+          {section === "content" ? (
+            <div className="mt-8">
+              <AdminSiteContentSection
+                onFeedback={setFeedback}
+                onContentChanged={() => void reloadBanners()}
               />
-
-              {productsError ? (
-                <div
-                  role="alert"
-                  className="m-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-                >
-                  <span>{productsError}</span>
-                  <button
-                    type="button"
-                    onClick={handleRefresh}
-                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
-                  >
-                    Reintentar
-                  </button>
-                </div>
-              ) : (
-                <AdminProductsTable
-                  items={productsData?.items ?? []}
-                  page={productsData?.page ?? page}
-                  pageSize={productsData?.pageSize ?? DEFAULT_PAGE_SIZE}
+            </div>
+          ) : section === "featured" ? (
+            <div className="mt-8">
+              <AdminFeaturedSection onFeedback={setFeedback} />
+            </div>
+          ) : (
+            <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_360px]">
+              <AdminCard
+                title="Inventario sincronizado"
+                description="Busca por nombre, descripción original de Aspel o código CVE_ART y selecciona un producto para ver su detalle e imagen."
+              >
+                <AdminProductFilters
+                  filters={filters}
+                  categories={categories}
                   totalCount={productsData?.totalCount ?? 0}
                   loading={productsLoading || !productsData}
-                  selectedProductId={selectedProduct?.id ?? null}
-                  onSelectProduct={handleSelectProduct}
+                  onChange={handleFiltersChange}
+                  onReset={handleResetFilters}
+                />
+
+                {productsError ? (
+                  <div
+                    role="alert"
+                    className="m-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                  >
+                    <span>{productsError}</span>
+                    <button
+                      type="button"
+                      onClick={handleRefresh}
+                      className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
+                    >
+                      Reintentar
+                    </button>
+                  </div>
+                ) : (
+                  <AdminProductsTable
+                    items={productsData?.items ?? []}
+                    page={productsData?.page ?? page}
+                    pageSize={productsData?.pageSize ?? ADMIN_PAGE_SIZE}
+                    totalCount={productsData?.totalCount ?? 0}
+                    loading={productsLoading || !productsData}
+                    selectedProductId={selectedProduct?.id ?? null}
+                    onSelectProduct={handleSelectProduct}
+                    onPageChange={handlePageChange}
+                    onResetFilters={handleResetFilters}
+                  />
+                )}
+              </AdminCard>
+
+              <div className="hidden xl:sticky xl:top-6 xl:block">
+                <AdminProductInspector
+                  key={selectedProduct?.id ?? "empty"}
+                  product={selectedProduct}
+                  loading={detailLoading}
+                  onClose={
+                    selectedProduct ? () => setSelectedProduct(null) : undefined
+                  }
                   onManageImage={
                     canManageImages ? handleOpenImageDialog : undefined
                   }
-                  onPageChange={handlePageChange}
-                  onResetFilters={handleResetFilters}
                 />
-              )}
-            </AdminCard>
-
-            <div className="xl:sticky xl:top-6">
-              <AdminProductInspector
-                key={selectedProduct?.id ?? "empty"}
-                product={selectedProduct}
-                loading={detailLoading}
-                onClose={
-                  selectedProduct ? () => setSelectedProduct(null) : undefined
-                }
-                onManageImage={
-                  canManageImages ? handleOpenImageDialog : undefined
-                }
-              />
+              </div>
             </div>
-          </div>
+          )}
+
+          {section === "products" && selectedProduct && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Ficha de ${selectedProduct.displayName || selectedProduct.description || selectedProduct.code}`}
+              onClick={() => setSelectedProduct(null)}
+              className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px] xl:hidden"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-line"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(null)}
+                  aria-label="Cerrar detalle del producto"
+                  className="absolute top-3 right-3 z-20 grid size-9 place-items-center rounded-full bg-white/95 text-ink-soft shadow-sm ring-1 ring-line backdrop-blur-xs transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                >
+                  <X className="size-4" />
+                </button>
+                <div className="max-h-[90dvh] overflow-y-auto [&>aside]:ring-0">
+                  <AdminProductInspector
+                    key={`modal-${selectedProduct.id}`}
+                    product={selectedProduct}
+                    loading={detailLoading}
+                    onManageImage={
+                      canManageImages ? handleOpenImageDialog : undefined
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </main>
 

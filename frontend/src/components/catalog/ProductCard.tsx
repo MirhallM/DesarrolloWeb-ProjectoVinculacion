@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { ImagePlus } from "@/components/ui/Icons";
+import { ImagePlus, Star } from "@/components/ui/Icons";
 import { formatPrice } from "@/lib/utils";
 import type { PublicCategoryRef } from "@/types";
 import { ProductImagePlaceholder } from "./ProductImagePlaceholder";
@@ -29,6 +29,8 @@ export interface ProductCardProps {
   sizes?: string;
   /** Carga prioritaria para la primera fila visible. */
   eager?: boolean;
+  /** Marca si el producto pertenece a los destacados del catálogo. */
+  featured?: boolean;
   /** Solo para administradores con `catalog:images:manage`: muestra el botón "Cambiar imagen". */
   onEditImage?: () => void;
 }
@@ -46,6 +48,7 @@ export function ProductCard({
   unavailable = false,
   sizes = "(min-width: 1280px) 22vw, (min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw",
   eager = false,
+  featured = false,
   onEditImage,
 }: ProductCardProps) {
   // Se guarda la URL que falló, no un booleano: si el administrador cambia la imagen, la nueva URL se vuelve a intentar.
@@ -142,9 +145,17 @@ export function ProductCard({
       </div>
 
       <div className="flex flex-1 flex-col p-4">
-        <span className="w-fit rounded-md bg-canvas px-2 py-0.5 text-[11px] font-semibold tracking-wide text-ink-soft">
-          {product.category.name}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="w-fit rounded-md bg-canvas px-2 py-0.5 text-[11px] font-semibold tracking-wide text-ink-soft">
+            {product.category.name}
+          </span>
+          {featured && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-brand-50/70 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-brand-deep/80">
+              <Star className="size-2.5" />
+              Destacado
+            </span>
+          )}
+        </div>
 
         <h3
           className={`mt-2 line-clamp-2 leading-snug font-bold ${
