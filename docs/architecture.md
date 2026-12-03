@@ -308,6 +308,10 @@ La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** 
   - `AdminRouteConvention` aplica automáticamente el guard `[RequireAdmin]` a todo controlador bajo `api/admin/*` y bloquea en el arranque cualquier intento de usar `[AllowAnonymous]` en rutas administrativas.
   - En cada operación administrativa el backend verifica que exista sesión autenticada (`401 auth-unauthenticated` si falta o si la cuenta fue desactivada en PostgreSQL) y que el usuario conserve actualmente el rol `Admin` en PostgreSQL (`403 auth-forbidden` si es `User` o si su rol fue revocado), además del privilegio específico cuando se usa `[RequireAdminPermission(...)]`.
   - `GET /api/admin/access` permite verificar desde el backend el acceso y los privilegios administrativos activos.
+  - **Panel administrativo de inventario (`/admin` y `/api/admin/products`, US-17):**
+    - `GET /api/admin/products` lista de forma paginada todos los productos sincronizados (incluidos ocultos e inactivos) con búsqueda por código `CVE_ART`, nombre o descripción original de Aspel y filtros por categoría, visibilidad (`all` | `visible` | `hidden`) e imagen (`hasImage`), devolviendo `Cache-Control: private, no-store`.
+    - `GET /api/admin/products/{id}` expone `code`, `description`, `stock`, motivo de visibilidad e imagen administrativa (`AdminProductDto`) únicamente a cuentas `Admin`.
+    - `GET /api/admin/products/categories` y `GET /api/admin/products/summary` proveen conteos por categoría, cobertura de imágenes y vigencia de sincronización para la consola `/admin`.
 - **Primera cuenta administradora (sin mecanismo público):**
   - No existe ningún endpoint HTTP público ni campo en registro para otorgarse `Admin`.
   - La cuenta se registra normalmente en el sitio (quedando como `User` con su contraseña hasheada) y se promueve únicamente por consola en el servidor mediante `dotnet backend.dll admin promote <correo>`.

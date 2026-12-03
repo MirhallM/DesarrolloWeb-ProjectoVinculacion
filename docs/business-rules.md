@@ -147,7 +147,7 @@ Un producto sin imagen se muestra con una **imagen genérica** y aparece igual e
 | US-11 | Búsqueda pública por nombre y filtro por las categorías propias. |
 | US-12 | Estados Disponible y Agotado según la sección 3. |
 | US-16 | Imágenes de productos (sección 6): almacenamiento, validación, API y botón «Cambiar imagen» en la tarjeta del catálogo. |
-| US-17 | Búsqueda por código en el panel, que reutiliza el diálogo de imagen de US-16. |
+| US-17 | Panel administrativo `/admin` y API `/api/admin/products`: búsqueda por nombre, descripción Aspel o código `CVE_ART`, detalle interno (código, descripción cruda, existencia y visibilidad) y gestión de imágenes reutilizando `ProductImageDialog`. |
 
 ## 9. Pendientes
 
