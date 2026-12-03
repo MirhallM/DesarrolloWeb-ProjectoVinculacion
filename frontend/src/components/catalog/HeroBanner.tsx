@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -90,13 +89,6 @@ export function HeroBanner({
               {current.body}
             </p>
           )}
-          <a
-            href="#catalogo-productos"
-            className="group mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-bold text-white shadow-lg shadow-black/20 transition hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:mt-7 sm:px-6 sm:py-3.5"
-          >
-            {current.ctaText || "Ver catálogo"}
-            <ArrowRight className="size-4 transition group-hover:translate-x-0.5" />
-          </a>
         </div>
       </div>
 

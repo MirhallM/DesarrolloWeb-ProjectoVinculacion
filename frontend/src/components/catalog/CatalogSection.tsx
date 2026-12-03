@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProductImageDialog } from "@/components/admin/ProductImageDialog";
-import { SlidersHorizontal, Star } from "@/components/ui/Icons";
+import { SlidersHorizontal } from "@/components/ui/Icons";
 import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
 import { ApiError } from "@/lib/api";
 import {
@@ -347,7 +347,7 @@ export function CatalogSection({
     commit(DEFAULT_FILTERS, "push");
   };
 
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
   const totalCount = data?.totalCount ?? 0;
 
   const searching = hasEffectiveSearch(filters.q);
@@ -372,6 +372,19 @@ export function CatalogSection({
       );
 
   const showShowcaseSections = !hasAnyFilterOrQuery && filters.page === 1;
+  const showFeaturedFirst =
+    showShowcaseSections && !filters.sort && initialFeatured.length > 0;
+  const featuredIds = useMemo(
+    () => new Set(initialFeatured.map((entry) => entry.product.id)),
+    [initialFeatured]
+  );
+  const displayItems = useMemo(() => {
+    if (!showFeaturedFirst) return items;
+    return [
+      ...initialFeatured.map((entry) => entry.product),
+      ...items.filter((product) => !featuredIds.has(product.id)),
+    ];
+  }, [showFeaturedFirst, initialFeatured, items, featuredIds]);
 
   return (
     <main className="mx-auto max-w-7xl px-4 pt-5 pb-20 sm:px-6 sm:pt-6 lg:px-8">
@@ -387,7 +400,7 @@ export function CatalogSection({
               id="promotions-title"
               className="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
             >
-              Promociones activas
+              Anuncios activos
             </h2>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -408,7 +421,7 @@ export function CatalogSection({
                     </div>
                   )}
                   <span className="inline-flex rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand-deep">
-                    {promo.ctaText?.trim() || "Promoción"}
+                    {promo.ctaText?.trim() || "Anuncio"}
                   </span>
                   <h3 className="mt-2 text-base font-bold text-ink">
                     {promo.title}
@@ -420,35 +433,6 @@ export function CatalogSection({
                   )}
                 </div>
               </article>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {showShowcaseSections && initialFeatured.length > 0 && (
-        <section
-          aria-labelledby="featured-title"
-          className="mt-8"
-        >
-          <div className="mb-4 flex items-center gap-2">
-            <span className="inline-flex size-7 items-center justify-center rounded-lg bg-brand-50 text-brand-deep">
-              <Star className="size-4" />
-            </span>
-            <h2
-              id="featured-title"
-              className="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
-            >
-              Productos destacados
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {initialFeatured.map((entry) => (
-              <ProductCard
-                key={entry.product.id}
-                product={entry.product}
-                favorite={isFavorite(entry.product.id)}
-                onToggleFavorite={() => onHeart(entry.product)}
-              />
             ))}
           </div>
         </section>
@@ -553,14 +537,15 @@ export function CatalogSection({
                 setReloadNonce((n) => n + 1);
               }}
             />
-          ) : items.length > 0 ? (
+          ) : displayItems.length > 0 ? (
             <>
               <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {items.map((product, index) => (
+                {displayItems.map((product, index) => (
                   <ProductCard
                     key={product.id}
                     product={product}
                     eager={index < 4}
+                    featured={featuredIds.has(product.id)}
                     favorite={Boolean(user && isFavorite(product.id))}
                     onToggleFavorite={() => onHeart(product)}
                     onEditImage={
