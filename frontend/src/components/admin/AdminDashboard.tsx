@@ -14,6 +14,7 @@ import { Logo } from "@/components/ui/Logo";
 import {
   getAdminCatalogSummary,
   getAdminCategories,
+  getAdminProductById,
   getAdminProducts,
   verifyAdminAccess,
 } from "@/lib/admin-catalog";
@@ -36,6 +37,7 @@ import {
   DEFAULT_ADMIN_FILTER_STATE,
   type AdminInventoryFilterState,
 } from "./AdminProductFilters";
+import { AdminProductInspector } from "./AdminProductInspector";
 import { AdminProductsTable } from "./AdminProductsTable";
 
 type AdminSectionId = "products";
@@ -92,6 +94,7 @@ export function AdminDashboard() {
   const [selectedProduct, setSelectedProduct] = useState<AdminProduct | null>(
     null
   );
+  const [detailLoading, setDetailLoading] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   const userId = user?.id ?? null;
@@ -249,6 +252,21 @@ export function AdminDashboard() {
   const handleRefresh = useCallback(() => {
     setProductsLoading(true);
     setRefreshNonce((n) => n + 1);
+  }, []);
+
+  const handleSelectProduct = useCallback((product: AdminProduct) => {
+    setSelectedProduct(product);
+    setDetailLoading(true);
+    getAdminProductById(product.id)
+      .then((fresh) => {
+        setSelectedProduct((current) =>
+          current?.id === fresh.id ? fresh : current
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        setDetailLoading(false);
+      });
   }, []);
 
   if (isCheckingAccess) {
@@ -476,7 +494,7 @@ export function AdminDashboard() {
             </>
           )}
 
-          <div className="mt-8">
+          <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
             <AdminCard
               title="Inventario sincronizado"
               description="Busca por nombre, descripción original de Aspel o código CVE_ART y selecciona un producto para ver su detalle e imagen."
@@ -512,12 +530,23 @@ export function AdminDashboard() {
                   totalCount={productsData?.totalCount ?? 0}
                   loading={productsLoading || !productsData}
                   selectedProductId={selectedProduct?.id ?? null}
-                  onSelectProduct={setSelectedProduct}
+                  onSelectProduct={handleSelectProduct}
                   onPageChange={handlePageChange}
                   onResetFilters={handleResetFilters}
                 />
               )}
             </AdminCard>
+
+            <div className="xl:sticky xl:top-6">
+              <AdminProductInspector
+                key={selectedProduct?.id ?? "empty"}
+                product={selectedProduct}
+                loading={detailLoading}
+                onClose={
+                  selectedProduct ? () => setSelectedProduct(null) : undefined
+                }
+              />
+            </div>
           </div>
         </div>
       </main>
