@@ -23,7 +23,6 @@ import {
 import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
 import { FEATURED_PRODUCTS_PERMISSION } from "@/lib/featured";
 import { SITE_CONTENT_PERMISSION } from "@/lib/site-content";
-import { DEFAULT_PAGE_SIZE } from "@/lib/catalog";
 import { ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import type {
@@ -78,6 +77,8 @@ const NAV_ITEMS: {
     permission: FEATURED_PRODUCTS_PERMISSION,
   },
 ];
+
+const ADMIN_PAGE_SIZE = 10;
 
 const syncDateFormatter = new Intl.DateTimeFormat("es-HN", {
   dateStyle: "medium",
@@ -236,7 +237,7 @@ export function AdminDashboard() {
     getAdminProducts(
       {
         page,
-        pageSize: DEFAULT_PAGE_SIZE,
+        pageSize: ADMIN_PAGE_SIZE,
         search: debouncedSearch,
         category: filters.category || undefined,
         visibility: filters.visibility,
@@ -638,7 +639,7 @@ export function AdminDashboard() {
                   <AdminProductsTable
                     items={productsData?.items ?? []}
                     page={productsData?.page ?? page}
-                    pageSize={productsData?.pageSize ?? DEFAULT_PAGE_SIZE}
+                    pageSize={productsData?.pageSize ?? ADMIN_PAGE_SIZE}
                     totalCount={productsData?.totalCount ?? 0}
                     loading={productsLoading || !productsData}
                     selectedProductId={selectedProduct?.id ?? null}
