@@ -88,6 +88,9 @@ La autenticación utiliza **ASP.NET Core Identity** con **cookie cifrada `HttpOn
     - `GET /api/admin/products/{id}` → detalle con código, descripción original, existencia numérica (`stock`), motivo de visibilidad e imagen administrativa.
     - `GET /api/admin/products/categories` → categorías con conteos totales y visibles exclusivos del panel.
     - `GET /api/admin/products/summary` → métricas generales del inventario, cobertura de imágenes y vigencia de sincronización.
+  - **Contenido promocional y productos destacados (US-18)**:
+    - Público: `GET /api/site-content` (solo activos y vigentes), `GET /api/site-content/{id}/image/{version}` y `GET /api/featured` (destacados activos y visibles ordenados por posición).
+    - Administración (`site:content:manage` y `catalog:featured:manage`): `/api/admin/site-content` (`GET`, `POST` multipart, `PATCH`, `PUT .../image`, `DELETE`) y `/api/admin/featured` (`GET`, `POST`, `PATCH`, `PUT /order`, `DELETE`).
 - **Primera cuenta administradora (consola desde `backend/src/backend`)**:
   ```powershell
   # Registrar primero el correo en /login?modo=registro y luego promoverlo:
