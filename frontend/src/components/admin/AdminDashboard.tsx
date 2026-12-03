@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Clock,
   ExternalLink,
+  ImageIcon,
   LogOut,
   Package,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   verifyAdminAccess,
 } from "@/lib/admin-catalog";
 import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
+import { SITE_CONTENT_PERMISSION } from "@/lib/site-content";
 import { DEFAULT_PAGE_SIZE } from "@/lib/catalog";
 import { ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -44,15 +46,27 @@ import {
 } from "./AdminProductFilters";
 import { AdminProductInspector } from "./AdminProductInspector";
 import { AdminProductsTable } from "./AdminProductsTable";
+import { AdminSiteContentSection } from "./AdminSiteContentSection";
 import { ProductImageDialog } from "./ProductImageDialog";
 
-type AdminSectionId = "products";
+type AdminSectionId = "products" | "content";
 
-const NAV_ITEMS: { id: AdminSectionId; label: string; icon: ReactNode }[] = [
+const NAV_ITEMS: {
+  id: AdminSectionId;
+  label: string;
+  icon: ReactNode;
+  permission?: string;
+}[] = [
   {
     id: "products",
     label: "Productos e imágenes",
     icon: <Package className="size-[18px]" />,
+  },
+  {
+    id: "content",
+    label: "Banners y promociones",
+    icon: <ImageIcon className="size-[18px]" />,
+    permission: SITE_CONTENT_PERMISSION,
   },
 ];
 
@@ -81,7 +95,7 @@ interface AccessVerification {
  * Verifica el rol `Admin` tanto en el contexto de sesión como contra `GET /api/admin/access` en PostgreSQL.
  */
 export function AdminDashboard() {
-  const { authLoading, user, requireLogin, logout } = useStore();
+  const { authLoading, user, requireLogin, logout, reloadBanners } = useStore();
   const [section, setSection] = useState<AdminSectionId>("products");
   const [accessState, setAccessState] = useState<AccessVerification | null>(
     null
@@ -400,8 +414,13 @@ export function AdminDashboard() {
     );
   }
 
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) =>
+      !item.permission ||
+      (accessState?.permissions.includes(item.permission) ?? false)
+  );
   const currentNav =
-    NAV_ITEMS.find((item) => item.id === section) ?? NAV_ITEMS[0];
+    visibleNavItems.find((item) => item.id === section) ?? visibleNavItems[0];
 
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[264px_1fr]">
@@ -428,7 +447,7 @@ export function AdminDashboard() {
           <p className="hidden px-3 pb-2 text-[11px] font-bold tracking-[0.14em] text-white/35 uppercase lg:block">
             Catálogo
           </p>
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const active = section === item.id;
             return (
               <button
@@ -566,66 +585,75 @@ export function AdminDashboard() {
             </>
           )}
 
-          <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
-            <AdminCard
-              title="Inventario sincronizado"
-              description="Busca por nombre, descripción original de Aspel o código CVE_ART y selecciona un producto para ver su detalle e imagen."
-            >
-              <AdminProductFilters
-                filters={filters}
-                categories={categories}
-                totalCount={productsData?.totalCount ?? 0}
-                loading={productsLoading || !productsData}
-                onChange={handleFiltersChange}
-                onReset={handleResetFilters}
+          {section === "content" ? (
+            <div className="mt-8">
+              <AdminSiteContentSection
+                onFeedback={setFeedback}
+                onContentChanged={() => void reloadBanners()}
               />
-
-              {productsError ? (
-                <div
-                  role="alert"
-                  className="m-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-                >
-                  <span>{productsError}</span>
-                  <button
-                    type="button"
-                    onClick={handleRefresh}
-                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
-                  >
-                    Reintentar
-                  </button>
-                </div>
-              ) : (
-                <AdminProductsTable
-                  items={productsData?.items ?? []}
-                  page={productsData?.page ?? page}
-                  pageSize={productsData?.pageSize ?? DEFAULT_PAGE_SIZE}
+            </div>
+          ) : (
+            <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
+              <AdminCard
+                title="Inventario sincronizado"
+                description="Busca por nombre, descripción original de Aspel o código CVE_ART y selecciona un producto para ver su detalle e imagen."
+              >
+                <AdminProductFilters
+                  filters={filters}
+                  categories={categories}
                   totalCount={productsData?.totalCount ?? 0}
                   loading={productsLoading || !productsData}
-                  selectedProductId={selectedProduct?.id ?? null}
-                  onSelectProduct={handleSelectProduct}
+                  onChange={handleFiltersChange}
+                  onReset={handleResetFilters}
+                />
+
+                {productsError ? (
+                  <div
+                    role="alert"
+                    className="m-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                  >
+                    <span>{productsError}</span>
+                    <button
+                      type="button"
+                      onClick={handleRefresh}
+                      className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
+                    >
+                      Reintentar
+                    </button>
+                  </div>
+                ) : (
+                  <AdminProductsTable
+                    items={productsData?.items ?? []}
+                    page={productsData?.page ?? page}
+                    pageSize={productsData?.pageSize ?? DEFAULT_PAGE_SIZE}
+                    totalCount={productsData?.totalCount ?? 0}
+                    loading={productsLoading || !productsData}
+                    selectedProductId={selectedProduct?.id ?? null}
+                    onSelectProduct={handleSelectProduct}
+                    onManageImage={
+                      canManageImages ? handleOpenImageDialog : undefined
+                    }
+                    onPageChange={handlePageChange}
+                    onResetFilters={handleResetFilters}
+                  />
+                )}
+              </AdminCard>
+
+              <div className="xl:sticky xl:top-6">
+                <AdminProductInspector
+                  key={selectedProduct?.id ?? "empty"}
+                  product={selectedProduct}
+                  loading={detailLoading}
+                  onClose={
+                    selectedProduct ? () => setSelectedProduct(null) : undefined
+                  }
                   onManageImage={
                     canManageImages ? handleOpenImageDialog : undefined
                   }
-                  onPageChange={handlePageChange}
-                  onResetFilters={handleResetFilters}
                 />
-              )}
-            </AdminCard>
-
-            <div className="xl:sticky xl:top-6">
-              <AdminProductInspector
-                key={selectedProduct?.id ?? "empty"}
-                product={selectedProduct}
-                loading={detailLoading}
-                onClose={
-                  selectedProduct ? () => setSelectedProduct(null) : undefined
-                }
-                onManageImage={
-                  canManageImages ? handleOpenImageDialog : undefined
-                }
-              />
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </main>
 
