@@ -18,6 +18,7 @@ import {
   getAdminProducts,
   verifyAdminAccess,
 } from "@/lib/admin-catalog";
+import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
 import { DEFAULT_PAGE_SIZE } from "@/lib/catalog";
 import { ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -27,6 +28,10 @@ import type {
   AdminProduct,
   PagedResult,
 } from "@/types";
+import {
+  AdminFeedbackBanner,
+  type AdminFeedback,
+} from "./AdminFeedbackBanner";
 import {
   AdminCard,
   AdminRestrictedView,
@@ -39,6 +44,7 @@ import {
 } from "./AdminProductFilters";
 import { AdminProductInspector } from "./AdminProductInspector";
 import { AdminProductsTable } from "./AdminProductsTable";
+import { ProductImageDialog } from "./ProductImageDialog";
 
 type AdminSectionId = "products";
 
@@ -66,6 +72,7 @@ function formatSyncDate(isoUtc: string | null): string {
 interface AccessVerification {
   userId: string;
   granted: boolean;
+  permissions: string[];
   error: string | null;
 }
 
@@ -95,6 +102,8 @@ export function AdminDashboard() {
     null
   );
   const [detailLoading, setDetailLoading] = useState(false);
+  const [imageTarget, setImageTarget] = useState<AdminProduct | null>(null);
+  const [feedback, setFeedback] = useState<AdminFeedback | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   const userId = user?.id ?? null;
@@ -106,20 +115,31 @@ export function AdminDashboard() {
 
     const controller = new AbortController();
     verifyAdminAccess({ signal: controller.signal })
-      .then(() => {
+      .then((verified) => {
         if (!controller.signal.aborted) {
-          setAccessState({ userId, granted: true, error: null });
+          setAccessState({
+            userId,
+            granted: true,
+            permissions: verified.permissions ?? [],
+            error: null,
+          });
         }
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          setAccessState({ userId, granted: false, error: null });
+          setAccessState({
+            userId,
+            granted: false,
+            permissions: [],
+            error: null,
+          });
           return;
         }
         setAccessState({
           userId,
           granted: false,
+          permissions: [],
           error:
             err instanceof ApiError
               ? err.message
@@ -138,6 +158,9 @@ export function AdminDashboard() {
     isCandidateAdmin &&
     accessVerifiedForCurrentUser &&
     accessState?.granted === true;
+  const canManageImages =
+    isAuthorizedAdmin &&
+    (accessState?.permissions.includes(PRODUCT_IMAGES_PERMISSION) ?? false);
 
   // Carga el resumen real y las categorías con conteos una vez confirmada la autorización administrativa.
   useEffect(() => {
@@ -268,6 +291,48 @@ export function AdminDashboard() {
         setDetailLoading(false);
       });
   }, []);
+
+  const handleOpenImageDialog = useCallback((product: AdminProduct) => {
+    setSelectedProduct(product);
+    setImageTarget(product);
+  }, []);
+
+  const handleImageChanged = useCallback(
+    (nextImageUrl: string | null) => {
+      if (!imageTarget) return;
+      const targetId = imageTarget.id;
+      const targetLabel =
+        imageTarget.displayName || imageTarget.description || imageTarget.code;
+
+      setFeedback({
+        kind: "success",
+        title: nextImageUrl
+          ? "Imagen actualizada correctamente"
+          : "Imagen eliminada",
+        detail: nextImageUrl
+          ? `Se guardó la fotografía de "${targetLabel}" y ya refleja en el catálogo.`
+          : `"${targetLabel}" volvió a usar la imagen genérica del catálogo.`,
+      });
+
+      setProductsLoading(true);
+      setRefreshNonce((n) => n + 1);
+
+      getAdminProductById(targetId)
+        .then((fresh) => {
+          setSelectedProduct((current) =>
+            current?.id === fresh.id ? fresh : current
+          );
+        })
+        .catch(() => {
+          setFeedback({
+            kind: "error",
+            title: "No se pudo recargar la ficha del producto",
+            detail: "La imagen se guardó, pero ocurrió un problema al refrescar el detalle.",
+          });
+        });
+    },
+    [imageTarget]
+  );
 
   if (isCheckingAccess) {
     return (
@@ -442,6 +507,13 @@ export function AdminDashboard() {
             </button>
           </div>
 
+          {feedback && (
+            <AdminFeedbackBanner
+              feedback={feedback}
+              onDismiss={() => setFeedback(null)}
+            />
+          )}
+
           {summaryError && (
             <div
               role="alert"
@@ -531,6 +603,9 @@ export function AdminDashboard() {
                   loading={productsLoading || !productsData}
                   selectedProductId={selectedProduct?.id ?? null}
                   onSelectProduct={handleSelectProduct}
+                  onManageImage={
+                    canManageImages ? handleOpenImageDialog : undefined
+                  }
                   onPageChange={handlePageChange}
                   onResetFilters={handleResetFilters}
                 />
@@ -545,11 +620,31 @@ export function AdminDashboard() {
                 onClose={
                   selectedProduct ? () => setSelectedProduct(null) : undefined
                 }
+                onManageImage={
+                  canManageImages ? handleOpenImageDialog : undefined
+                }
               />
             </div>
           </div>
         </div>
       </main>
+
+      {imageTarget && (
+        <ProductImageDialog
+          product={{
+            id: imageTarget.id,
+            name:
+              imageTarget.displayName ||
+              imageTarget.description ||
+              imageTarget.code,
+            imageUrl: imageTarget.image?.url ?? null,
+            imageAlt: imageTarget.image?.altText ?? null,
+            categoryName: imageTarget.category.name,
+          }}
+          onClose={() => setImageTarget(null)}
+          onChanged={handleImageChanged}
+        />
+      )}
     </div>
   );
 }
