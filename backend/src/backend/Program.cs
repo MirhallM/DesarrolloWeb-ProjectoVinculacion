@@ -4,6 +4,7 @@ using backend.Content;
 using backend.Data;
 using backend.Data.Seed;
 using backend.Favorites;
+using backend.Featured;
 using backend.Images;
 using backend.Sync;
 using Microsoft.AspNetCore.DataProtection;
@@ -50,6 +51,7 @@ builder.Services.AddScoped<FavoritesService>();
 builder.Services.AddSingleton<ProductImageProcessor>();
 builder.Services.AddScoped<ProductImageService>();
 builder.Services.AddScoped<SiteContentService>();
+builder.Services.AddScoped<FeaturedProductsService>();
 builder.Services.AddScoped<CatalogSeeder>();
 builder.Services.AddScoped<DevCatalogSeeder>();
 
