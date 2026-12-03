@@ -13,16 +13,30 @@ import {
 import { Logo } from "@/components/ui/Logo";
 import {
   getAdminCatalogSummary,
+  getAdminCategories,
+  getAdminProducts,
   verifyAdminAccess,
 } from "@/lib/admin-catalog";
+import { DEFAULT_PAGE_SIZE } from "@/lib/catalog";
 import { ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
-import type { AdminCatalogSummary } from "@/types";
+import type {
+  AdminCatalogSummary,
+  AdminCategory,
+  AdminProduct,
+  PagedResult,
+} from "@/types";
 import {
   AdminCard,
   AdminRestrictedView,
   AdminStat,
 } from "./AdminPrimitives";
+import {
+  AdminProductFilters,
+  DEFAULT_ADMIN_FILTER_STATE,
+  type AdminInventoryFilterState,
+} from "./AdminProductFilters";
+import { AdminProductsTable } from "./AdminProductsTable";
 
 type AdminSectionId = "products";
 
@@ -65,6 +79,19 @@ export function AdminDashboard() {
   );
   const [summary, setSummary] = useState<AdminCatalogSummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [filters, setFilters] = useState<AdminInventoryFilterState>(
+    DEFAULT_ADMIN_FILTER_STATE
+  );
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [productsData, setProductsData] =
+    useState<PagedResult<AdminProduct> | null>(null);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<AdminProduct | null>(
+    null
+  );
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   const userId = user?.id ?? null;
@@ -109,15 +136,19 @@ export function AdminDashboard() {
     accessVerifiedForCurrentUser &&
     accessState?.granted === true;
 
-  // Carga el resumen real del inventario una vez confirmada la autorización administrativa.
+  // Carga el resumen real y las categorías con conteos una vez confirmada la autorización administrativa.
   useEffect(() => {
     if (!isAuthorizedAdmin) return;
 
     const controller = new AbortController();
-    getAdminCatalogSummary({ signal: controller.signal })
-      .then((data) => {
+    Promise.all([
+      getAdminCatalogSummary({ signal: controller.signal }),
+      getAdminCategories({ signal: controller.signal }),
+    ])
+      .then(([summaryData, categoryList]) => {
         if (!controller.signal.aborted) {
-          setSummary(data);
+          setSummary(summaryData);
+          setCategories(categoryList);
           setSummaryError(null);
         }
       })
@@ -133,7 +164,90 @@ export function AdminDashboard() {
     return () => controller.abort();
   }, [isAuthorizedAdmin, refreshNonce]);
 
+  // Debounce de búsqueda por nombre, descripción Aspel o código CVE_ART.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(filters.search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [filters.search]);
+
+  // Consulta paginada real del inventario administrativo ante cambios de filtros, página o recarga.
+  useEffect(() => {
+    if (!isAuthorizedAdmin) return;
+
+    const controller = new AbortController();
+    const hasImage =
+      filters.imageFilter === "with-image"
+        ? true
+        : filters.imageFilter === "without-image"
+          ? false
+          : undefined;
+
+    getAdminProducts(
+      {
+        page,
+        pageSize: DEFAULT_PAGE_SIZE,
+        search: debouncedSearch,
+        category: filters.category || undefined,
+        visibility: filters.visibility,
+        hasImage,
+        sort: filters.sort === "default" ? undefined : filters.sort,
+      },
+      { signal: controller.signal }
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setProductsData(result);
+          setProductsError(null);
+          setProductsLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setProductsError(
+          err instanceof ApiError
+            ? err.message
+            : "No fue posible consultar los productos del inventario."
+        );
+        setProductsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [
+    isAuthorizedAdmin,
+    page,
+    debouncedSearch,
+    filters.category,
+    filters.visibility,
+    filters.imageFilter,
+    filters.sort,
+    refreshNonce,
+  ]);
+
+  const handleFiltersChange = useCallback(
+    (next: AdminInventoryFilterState) => {
+      setFilters(next);
+      setPage(1);
+      setProductsLoading(true);
+    },
+    []
+  );
+
+  const handleResetFilters = useCallback(() => {
+    setFilters(DEFAULT_ADMIN_FILTER_STATE);
+    setDebouncedSearch("");
+    setPage(1);
+    setProductsLoading(true);
+  }, []);
+
+  const handlePageChange = useCallback((nextPage: number) => {
+    setPage(nextPage);
+    setProductsLoading(true);
+  }, []);
+
   const handleRefresh = useCallback(() => {
+    setProductsLoading(true);
     setRefreshNonce((n) => n + 1);
   }, []);
 
@@ -365,12 +479,44 @@ export function AdminDashboard() {
           <div className="mt-8">
             <AdminCard
               title="Inventario sincronizado"
-              description="Selecciona o busca cualquier artículo por nombre o código CVE_ART para inspeccionar sus datos e imagen."
+              description="Busca por nombre, descripción original de Aspel o código CVE_ART y selecciona un producto para ver su detalle e imagen."
             >
-              <p className="px-6 py-8 text-sm text-muted">
-                Panel de inventario conectado y listo para búsqueda de
-                artículos.
-              </p>
+              <AdminProductFilters
+                filters={filters}
+                categories={categories}
+                totalCount={productsData?.totalCount ?? 0}
+                loading={productsLoading || !productsData}
+                onChange={handleFiltersChange}
+                onReset={handleResetFilters}
+              />
+
+              {productsError ? (
+                <div
+                  role="alert"
+                  className="m-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+                  <span>{productsError}</span>
+                  <button
+                    type="button"
+                    onClick={handleRefresh}
+                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : (
+                <AdminProductsTable
+                  items={productsData?.items ?? []}
+                  page={productsData?.page ?? page}
+                  pageSize={productsData?.pageSize ?? DEFAULT_PAGE_SIZE}
+                  totalCount={productsData?.totalCount ?? 0}
+                  loading={productsLoading || !productsData}
+                  selectedProductId={selectedProduct?.id ?? null}
+                  onSelectProduct={setSelectedProduct}
+                  onPageChange={handlePageChange}
+                  onResetFilters={handleResetFilters}
+                />
+              )}
             </AdminCard>
           </div>
         </div>
