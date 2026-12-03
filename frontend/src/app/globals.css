@@ -30,3 +30,15 @@
     @apply bg-brand-100 text-ink;
   }
 }
+
+.admin-panel .border-line {
+  border-color: #b5bfb3;
+}
+
+.admin-panel .divide-line > :not(:last-child) {
+  border-color: #b5bfb3;
+}
+
+.admin-panel .ring-line {
+  --tw-ring-color: #b5bfb3;
+}

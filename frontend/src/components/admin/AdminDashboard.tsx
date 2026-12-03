@@ -433,7 +433,7 @@ export function AdminDashboard() {
     visibleNavItems.find((item) => item.id === section) ?? visibleNavItems[0];
 
   return (
-    <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[264px_1fr]">
+    <div className="admin-panel min-h-dvh bg-canvas lg:grid lg:grid-cols-[264px_1fr]">
       <aside className="flex flex-col bg-panel text-white lg:sticky lg:top-0 lg:h-dvh">
         <div className="flex items-center gap-3 px-5 py-4 lg:py-5">
           <Logo className="h-9" eager />
