@@ -10,6 +10,7 @@ import {
   LogOut,
   Package,
   RefreshCw,
+  Star,
 } from "@/components/ui/Icons";
 import { Logo } from "@/components/ui/Logo";
 import {
@@ -20,6 +21,7 @@ import {
   verifyAdminAccess,
 } from "@/lib/admin-catalog";
 import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
+import { FEATURED_PRODUCTS_PERMISSION } from "@/lib/featured";
 import { SITE_CONTENT_PERMISSION } from "@/lib/site-content";
 import { DEFAULT_PAGE_SIZE } from "@/lib/catalog";
 import { ApiError } from "@/lib/api";
@@ -45,11 +47,12 @@ import {
   type AdminInventoryFilterState,
 } from "./AdminProductFilters";
 import { AdminProductInspector } from "./AdminProductInspector";
+import { AdminFeaturedSection } from "./AdminFeaturedSection";
 import { AdminProductsTable } from "./AdminProductsTable";
 import { AdminSiteContentSection } from "./AdminSiteContentSection";
 import { ProductImageDialog } from "./ProductImageDialog";
 
-type AdminSectionId = "products" | "content";
+type AdminSectionId = "products" | "content" | "featured";
 
 const NAV_ITEMS: {
   id: AdminSectionId;
@@ -67,6 +70,12 @@ const NAV_ITEMS: {
     label: "Banners y promociones",
     icon: <ImageIcon className="size-[18px]" />,
     permission: SITE_CONTENT_PERMISSION,
+  },
+  {
+    id: "featured",
+    label: "Productos destacados",
+    icon: <Star className="size-[18px]" />,
+    permission: FEATURED_PRODUCTS_PERMISSION,
   },
 ];
 
@@ -591,6 +600,10 @@ export function AdminDashboard() {
                 onFeedback={setFeedback}
                 onContentChanged={() => void reloadBanners()}
               />
+            </div>
+          ) : section === "featured" ? (
+            <div className="mt-8">
+              <AdminFeaturedSection onFeedback={setFeedback} />
             </div>
           ) : (
             <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
