@@ -11,6 +11,7 @@ import {
   Package,
   RefreshCw,
   Star,
+  X,
 } from "@/components/ui/Icons";
 import { Logo } from "@/components/ui/Logo";
 import {
@@ -59,24 +60,24 @@ const NAV_ITEMS: {
   icon: ReactNode;
   permission?: string;
 }[] = [
-  {
-    id: "products",
-    label: "Productos e imágenes",
-    icon: <Package className="size-[18px]" />,
-  },
-  {
-    id: "content",
-    label: "Banners y promociones",
-    icon: <ImageIcon className="size-[18px]" />,
-    permission: SITE_CONTENT_PERMISSION,
-  },
-  {
-    id: "featured",
-    label: "Productos destacados",
-    icon: <Star className="size-[18px]" />,
-    permission: FEATURED_PRODUCTS_PERMISSION,
-  },
-];
+    {
+      id: "products",
+      label: "Productos e imágenes",
+      icon: <Package className="size-[18px]" />,
+    },
+    {
+      id: "content",
+      label: "Banners y anuncios",
+      icon: <ImageIcon className="size-[18px]" />,
+      permission: SITE_CONTENT_PERMISSION,
+    },
+    {
+      id: "featured",
+      label: "Productos destacados",
+      icon: <Star className="size-[18px]" />,
+      permission: FEATURED_PRODUCTS_PERMISSION,
+    },
+  ];
 
 const ADMIN_PAGE_SIZE = 10;
 
@@ -465,11 +466,10 @@ export function AdminDashboard() {
                 type="button"
                 onClick={() => setSection(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                  active
-                    ? "bg-white/10 text-white"
-                    : "text-white/60 hover:bg-white/5 hover:text-white"
-                }`}
+                className={`relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${active
+                  ? "bg-white/10 text-white"
+                  : "text-white/60 hover:bg-white/5 hover:text-white"
+                  }`}
               >
                 {active && (
                   <span className="absolute top-2 bottom-2 left-0 hidden w-1 rounded-r bg-brand lg:block" />
@@ -650,7 +650,7 @@ export function AdminDashboard() {
                 )}
               </AdminCard>
 
-              <div className="xl:sticky xl:top-6">
+              <div className="hidden xl:sticky xl:top-6 xl:block">
                 <AdminProductInspector
                   key={selectedProduct?.id ?? "empty"}
                   product={selectedProduct}
@@ -662,6 +662,40 @@ export function AdminDashboard() {
                     canManageImages ? handleOpenImageDialog : undefined
                   }
                 />
+              </div>
+            </div>
+          )}
+
+          {section === "products" && selectedProduct && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Ficha de ${selectedProduct.displayName || selectedProduct.description || selectedProduct.code}`}
+              onClick={() => setSelectedProduct(null)}
+              className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px] xl:hidden"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-line"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(null)}
+                  aria-label="Cerrar detalle del producto"
+                  className="absolute top-3 right-3 z-20 grid size-9 place-items-center rounded-full bg-white/95 text-ink-soft shadow-sm ring-1 ring-line backdrop-blur-xs transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                >
+                  <X className="size-4" />
+                </button>
+                <div className="max-h-[90dvh] overflow-y-auto [&>aside]:ring-0">
+                  <AdminProductInspector
+                    key={`modal-${selectedProduct.id}`}
+                    product={selectedProduct}
+                    loading={detailLoading}
+                    onManageImage={
+                      canManageImages ? handleOpenImageDialog : undefined
+                    }
+                  />
+                </div>
               </div>
             </div>
           )}

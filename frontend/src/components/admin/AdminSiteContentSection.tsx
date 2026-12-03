@@ -345,13 +345,12 @@ export function AdminSiteContentSection({
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
-            className={`relative flex aspect-[16/7] items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed transition ${
-              dragging
-                ? "border-accent bg-accent-50"
-                : previewUrl
-                  ? "border-transparent"
-                  : "border-line bg-canvas hover:border-brand/50"
-            }`}
+            className={`relative flex aspect-[16/7] items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed transition ${dragging
+              ? "border-accent bg-accent-50"
+              : previewUrl
+                ? "border-transparent"
+                : "border-line bg-canvas hover:border-brand/50"
+              }`}
           >
             {previewUrl ? (
               <>
@@ -424,7 +423,7 @@ export function AdminSiteContentSection({
                   className={fieldClass}
                 >
                   <option value="banner">Banner principal</option>
-                  <option value="promotion">Promoción</option>
+                  <option value="promotion">Anuncio</option>
                 </select>
               </div>
               <div>
@@ -554,100 +553,216 @@ export function AdminSiteContentSection({
       </AdminCard>
 
       {editing && (
-        <AdminCard
-          title={`Editar “${editing.title}”`}
-          description="Actualiza textos, orden o ventana de publicación."
-          action={
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className="text-xs font-semibold text-muted hover:text-ink"
+        <>
+          <div className="hidden xl:block">
+            <AdminCard
+              title={`Editar “${editing.title}”`}
+              description="Actualiza textos, orden o ventana de publicación."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="text-xs font-semibold text-muted hover:text-ink"
+                >
+                  Cancelar
+                </button>
+              }
             >
-              Cancelar
-            </button>
-          }
-        >
-          <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink">
-                Título
-              </label>
-              <input
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink">
-                Orden
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={editOrder}
-                onChange={(e) => setEditOrder(e.target.value)}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink">
-                Texto de apoyo
-              </label>
-              <input
-                value={editBody}
-                onChange={(e) => setEditBody(e.target.value)}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink">
-                Texto del botón
-              </label>
-              <input
-                value={editCta}
-                onChange={(e) => setEditCta(e.target.value)}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink">
-                Publicar desde
-              </label>
-              <input
-                type="datetime-local"
-                value={editStartAt}
-                onChange={(e) => setEditStartAt(e.target.value)}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink">
-                Hasta
-              </label>
-              <input
-                type="datetime-local"
-                value={editEndAt}
-                onChange={(e) => setEditEndAt(e.target.value)}
-                className={fieldClass}
-              />
-            </div>
-            <div className="flex justify-end sm:col-span-2">
+              <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Título
+                  </label>
+                  <input
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Orden
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editOrder}
+                    onChange={(e) => setEditOrder(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Texto de apoyo
+                  </label>
+                  <input
+                    value={editBody}
+                    onChange={(e) => setEditBody(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Etiqueta breve
+                  </label>
+                  <input
+                    value={editCta}
+                    onChange={(e) => setEditCta(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Publicar desde
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={editStartAt}
+                    onChange={(e) => setEditStartAt(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Hasta
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={editEndAt}
+                    onChange={(e) => setEditEndAt(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div className="flex justify-end sm:col-span-2">
+                  <button
+                    type="button"
+                    disabled={busyId === editing.id || editTitle.trim().length === 0}
+                    onClick={() => void handleSaveEdit()}
+                    className="h-10 rounded-xl bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-dark disabled:opacity-50"
+                  >
+                    {busyId === editing.id ? "Guardando..." : "Guardar cambios"}
+                  </button>
+                </div>
+              </div>
+            </AdminCard>
+          </div>
+
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Editar ${editing.title}`}
+            onClick={() => setEditing(null)}
+            className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px] xl:hidden"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-line"
+            >
               <button
                 type="button"
-                disabled={busyId === editing.id || editTitle.trim().length === 0}
-                onClick={() => void handleSaveEdit()}
-                className="h-10 rounded-xl bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-dark disabled:opacity-50"
+                onClick={() => setEditing(null)}
+                aria-label="Cerrar edición"
+                className="absolute top-3 right-3 z-20 grid size-9 place-items-center rounded-full bg-white/95 text-ink-soft shadow-sm ring-1 ring-line backdrop-blur-xs transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
               >
-                {busyId === editing.id ? "Guardando..." : "Guardar cambios"}
+                <X className="size-4" />
               </button>
+              <div className="max-h-[90dvh] overflow-y-auto [&>section]:ring-0 [&>section]:shadow-none">
+                <AdminCard
+                  title={`Editar “${editing.title}”`}
+                  description="Actualiza textos, orden o ventana de publicación."
+                >
+                  <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Título
+                      </label>
+                      <input
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Orden
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editOrder}
+                        onChange={(e) => setEditOrder(e.target.value)}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Texto de apoyo
+                      </label>
+                      <input
+                        value={editBody}
+                        onChange={(e) => setEditBody(e.target.value)}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Etiqueta breve
+                      </label>
+                      <input
+                        value={editCta}
+                        onChange={(e) => setEditCta(e.target.value)}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Publicar desde
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={editStartAt}
+                        onChange={(e) => setEditStartAt(e.target.value)}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Hasta
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={editEndAt}
+                        onChange={(e) => setEditEndAt(e.target.value)}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2 sm:col-span-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditing(null)}
+                        className="h-10 rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-canvas"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === editing.id || editTitle.trim().length === 0}
+                        onClick={() => void handleSaveEdit()}
+                        className="h-10 rounded-xl bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-dark disabled:opacity-50"
+                      >
+                        {busyId === editing.id ? "Guardando..." : "Guardar cambios"}
+                      </button>
+                    </div>
+                  </div>
+                </AdminCard>
+              </div>
             </div>
           </div>
-        </AdminCard>
+        </>
       )}
 
       <AdminCard
-        title="Banners y promociones"
+        title="Banners y anuncios"
         description={`${items.filter((x) => x.isCurrentlyPublished).length} de ${items.length} publicados actualmente en el catálogo`}
       >
         {loading ? (
@@ -671,100 +786,200 @@ export function AdminSiteContentSection({
             Aún no hay banners ni promociones registradas. Crea uno arriba.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-canvas/60 text-xs font-semibold tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-6 py-3 font-semibold">Contenido</th>
-                  <th className="px-4 py-3 font-semibold">Tipo</th>
-                  <th className="px-4 py-3 font-semibold">Vigencia</th>
-                  <th className="px-4 py-3 font-semibold">Estado</th>
-                  <th className="px-4 py-3 font-semibold">Activo</th>
-                  <th className="px-4 py-3 text-right font-semibold">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {items.map((item) => (
-                  <tr key={item.id} className="hover:bg-canvas/40">
-                    <td className="px-6 py-3.5">
-                      <div className="flex items-center gap-3.5">
-                        <div className="relative flex h-12 w-22 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-canvas ring-1 ring-line">
-                          {item.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={item.imageUrl}
-                              alt=""
-                              className="size-full object-cover"
-                            />
-                          ) : (
-                            <ImageIcon className="size-4 text-muted" />
-                          )}
-                        </div>
-                        <div className="min-w-0 max-w-xs">
-                          <p className="truncate font-semibold text-ink">
-                            {item.title}
-                          </p>
-                          {item.body && (
-                            <p className="truncate text-xs text-muted">
-                              {item.body}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-xs font-semibold text-ink-soft uppercase">
-                      {item.contentType === "banner" ? "Banner" : "Promoción"} · #{item.displayOrder}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs text-muted">
-                      {item.startAt || item.endAt ? (
-                        <div>
-                          <p>Desde: {formatDateTime(item.startAt)}</p>
-                          <p>Hasta: {formatDateTime(item.endAt)}</p>
-                        </div>
+          <>
+            {/* Vista en tarjetas para móvil (< md) */}
+            <div className="divide-y divide-line md:hidden">
+              {items.map((item) => (
+                <div key={item.id} className="space-y-3 px-4 py-4">
+                  <div className="flex items-start gap-3">
+                    <div className="relative flex h-14 w-22 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-canvas ring-1 ring-line">
+                      {item.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.imageUrl}
+                          alt=""
+                          className="size-full object-cover"
+                        />
                       ) : (
-                        "Sin expiración"
+                        <ImageIcon className="size-4 text-muted" />
                       )}
-                    </td>
-                    <td className="px-4 py-3.5">
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink">
+                        {item.title}
+                      </p>
+                      {item.body && (
+                        <p className="line-clamp-2 text-xs text-muted">
+                          {item.body}
+                        </p>
+                      )}
+                      <p className="mt-1 text-xs font-semibold text-ink-soft uppercase">
+                        {item.contentType === "banner" ? "Banner" : "Anuncio"} · #
+                        {item.displayOrder}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-muted">
+                    {item.startAt || item.endAt ? (
+                      <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+                        <span>Desde: {formatDateTime(item.startAt)}</span>
+                        <span>Hasta: {formatDateTime(item.endAt)}</span>
+                      </div>
+                    ) : (
+                      <span>Sin expiración</span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <AdminStatusPill
                         on={item.isCurrentlyPublished}
                         onLabel="Publicado"
                         offLabel={describeSchedule(item)}
                       />
-                    </td>
-                    <td className="px-4 py-3.5">
                       <Toggle
                         label={`Activar o desactivar “${item.title}”`}
                         checked={item.isActive}
                         disabled={busyId === item.id}
                         onChange={(next) => void handleToggleActive(item, next)}
                       />
-                    </td>
-                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(item)}
-                          className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-semibold text-ink hover:border-brand"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === item.id}
-                          onClick={() => void handleDelete(item)}
-                          aria-label={`Eliminar “${item.title}”`}
-                          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                      </div>
-                    </td>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(item)}
+                        className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-brand"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleDelete(item)}
+                        aria-label={`Eliminar “${item.title}”`}
+                        className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Tabla compacta para tablet/escritorio (>= md) */}
+            <div className="hidden md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-canvas/60 text-[11px] font-semibold tracking-wide text-muted uppercase">
+                  <tr>
+                    <th className="py-3 pr-2 pl-5 font-semibold">Contenido</th>
+                    <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                      Tipo
+                    </th>
+                    <th className="hidden w-px px-2 py-3 font-semibold whitespace-nowrap lg:table-cell">
+                      Vigencia
+                    </th>
+                    <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                      Estado
+                    </th>
+                    <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                      Activo
+                    </th>
+                    <th className="w-px py-3 pr-5 pl-2 text-right font-semibold whitespace-nowrap">
+                      Acciones
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {items.map((item) => (
+                    <tr key={item.id} className="hover:bg-canvas/40">
+                      <td className="max-w-0 py-3.5 pr-2 pl-5">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="relative flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-canvas ring-1 ring-line">
+                            {item.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.imageUrl}
+                                alt=""
+                                className="size-full object-cover"
+                              />
+                            ) : (
+                              <ImageIcon className="size-4 text-muted" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold text-ink">
+                              {item.title}
+                            </p>
+                            {item.body && (
+                              <p className="truncate text-xs text-muted">
+                                {item.body}
+                              </p>
+                            )}
+                            <p className="truncate text-[11px] text-muted lg:hidden">
+                              {item.startAt || item.endAt
+                                ? `${formatDateTime(item.startAt)} — ${formatDateTime(item.endAt)}`
+                                : "Sin expiración"}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="w-px px-2 py-3.5 text-xs font-semibold whitespace-nowrap text-ink-soft uppercase">
+                        {item.contentType === "banner" ? "Banner" : "Anuncio"} · #
+                        {item.displayOrder}
+                      </td>
+                      <td className="hidden w-px px-2 py-3.5 text-xs whitespace-nowrap text-muted lg:table-cell">
+                        {item.startAt || item.endAt ? (
+                          <div>
+                            <p>Desde: {formatDateTime(item.startAt)}</p>
+                            <p>Hasta: {formatDateTime(item.endAt)}</p>
+                          </div>
+                        ) : (
+                          "Sin expiración"
+                        )}
+                      </td>
+                      <td className="w-px px-2 py-3.5 whitespace-nowrap">
+                        <AdminStatusPill
+                          on={item.isCurrentlyPublished}
+                          onLabel="Publicado"
+                          offLabel={describeSchedule(item)}
+                        />
+                      </td>
+                      <td className="w-px px-2 py-3.5 whitespace-nowrap">
+                        <Toggle
+                          label={`Activar o desactivar “${item.title}”`}
+                          checked={item.isActive}
+                          disabled={busyId === item.id}
+                          onChange={(next) => void handleToggleActive(item, next)}
+                        />
+                      </td>
+                      <td className="w-px py-3.5 pr-5 pl-2 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(item)}
+                            className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-semibold text-ink hover:border-brand"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => void handleDelete(item)}
+                            aria-label={`Eliminar “${item.title}”`}
+                            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </AdminCard>
     </div>

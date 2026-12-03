@@ -300,27 +300,45 @@ export function AdminFeaturedSection({ onFeedback }: AdminFeaturedSectionProps) 
             Aún no hay productos destacados. Busca y agrega uno arriba.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[740px] text-left text-sm">
-              <thead className="bg-canvas/60 text-xs font-semibold tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-6 py-3 font-semibold">Orden</th>
-                  <th className="px-4 py-3 font-semibold">Producto</th>
-                  <th className="px-4 py-3 font-semibold">Categoría</th>
-                  <th className="px-4 py-3 font-semibold">Precio</th>
-                  <th className="px-4 py-3 font-semibold">Catálogo</th>
-                  <th className="px-4 py-3 font-semibold">Visible</th>
-                  <th className="w-12 px-4 py-3">
-                    <span className="sr-only">Quitar</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {items.map((item, idx) => (
-                  <tr key={item.productId} className="hover:bg-canvas/40">
-                    <td className="px-6 py-3.5 whitespace-nowrap">
+          <>
+            {/* Vista en tarjetas para móvil (< md) */}
+            <div className="divide-y divide-line md:hidden">
+              {items.map((item, idx) => (
+                <div key={item.productId} className="space-y-3 px-4 py-4">
+                  <div className="flex items-start gap-3">
+                    <div className="relative size-11 shrink-0 overflow-hidden rounded-lg ring-1 ring-line">
+                      {item.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.imageUrl}
+                          alt=""
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <ProductImagePlaceholder
+                          category={item.category.name}
+                          isOutOfStock={!item.isVisible}
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink">
+                        {item.displayName || item.description}
+                      </p>
+                      <p className="text-xs text-muted">
+                        <span className="font-mono">{item.code}</span> ·{" "}
+                        {item.category.name} ·{" "}
+                        <span className="font-semibold text-ink tabular-nums">
+                          {formatPrice(item.publicPrice)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       {item.isActive ? (
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1">
                           <span className="inline-grid size-7 place-items-center rounded-lg bg-brand-50 text-xs font-bold text-brand-deep tabular-nums">
                             #{item.position}
                           </span>
@@ -329,7 +347,7 @@ export function AdminFeaturedSection({ onFeedback }: AdminFeaturedSectionProps) 
                             disabled={busyId === item.productId || item.position <= 1}
                             onClick={() => void handleMove(idx, -1)}
                             aria-label={`Subir ${item.displayName || item.description}`}
-                            className="rounded border border-line px-1.5 py-0.5 text-xs font-bold text-ink hover:border-brand disabled:opacity-35"
+                            className="rounded border border-line px-2 py-0.5 text-xs font-bold text-ink hover:border-brand disabled:opacity-35"
                           >
                             ↑
                           </button>
@@ -338,7 +356,7 @@ export function AdminFeaturedSection({ onFeedback }: AdminFeaturedSectionProps) 
                             disabled={busyId === item.productId || item.position >= activeCount}
                             onClick={() => void handleMove(idx, 1)}
                             aria-label={`Bajar ${item.displayName || item.description}`}
-                            className="rounded border border-line px-1.5 py-0.5 text-xs font-bold text-ink hover:border-brand disabled:opacity-35"
+                            className="rounded border border-line px-2 py-0.5 text-xs font-bold text-ink hover:border-brand disabled:opacity-35"
                           >
                             ↓
                           </button>
@@ -346,71 +364,163 @@ export function AdminFeaturedSection({ onFeedback }: AdminFeaturedSectionProps) 
                       ) : (
                         <span className="text-xs text-muted">Inactivo</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="relative size-11 shrink-0 overflow-hidden rounded-lg ring-1 ring-line">
-                          {item.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={item.imageUrl}
-                              alt=""
-                              className="size-full object-cover"
-                            />
-                          ) : (
-                            <ProductImagePlaceholder
-                              category={item.category.name}
-                              isOutOfStock={!item.isVisible}
-                            />
-                          )}
-                        </div>
-                        <div className="min-w-0 max-w-xs">
-                          <p className="truncate font-semibold text-ink">
-                            {item.displayName || item.description}
-                          </p>
-                          <p className="font-mono text-xs text-muted">
-                            {item.code}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-ink-soft">
-                      {item.category.name}
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold whitespace-nowrap tabular-nums">
-                      {formatPrice(item.publicPrice)}
-                    </td>
-                    <td className="px-4 py-3.5">
                       <AdminStatusPill
                         on={item.isVisible}
                         onLabel="Visible"
                         offLabel="Oculto"
                       />
-                    </td>
-                    <td className="px-4 py-3.5">
+                    </div>
+
+                    <div className="flex items-center gap-2">
                       <Toggle
                         label={`Destacar ${item.displayName || item.description}`}
                         checked={item.isActive}
                         disabled={busyId === item.productId}
                         onChange={(next) => void handleToggle(item, next)}
                       />
-                    </td>
-                    <td className="px-4 py-3.5">
                       <button
                         type="button"
                         disabled={busyId === item.productId}
                         onClick={() => void handleRemove(item)}
                         aria-label={`Quitar ${item.displayName || item.description} de destacados`}
-                        className="grid size-8 place-items-center rounded-lg text-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
+                        className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
                       >
                         <Trash2 className="size-4" />
                       </button>
-                    </td>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Tabla compacta para tablet/escritorio (>= md) */}
+            <div className="hidden md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-canvas/60 text-[11px] font-semibold tracking-wide text-muted uppercase">
+                  <tr>
+                    <th className="w-px py-3 pr-2 pl-5 font-semibold whitespace-nowrap">
+                      Orden
+                    </th>
+                    <th className="px-2 py-3 font-semibold">Producto</th>
+                    <th className="hidden w-px px-2 py-3 font-semibold whitespace-nowrap lg:table-cell">
+                      Categoría
+                    </th>
+                    <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                      Precio
+                    </th>
+                    <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                      Catálogo
+                    </th>
+                    <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                      Visible
+                    </th>
+                    <th className="w-px py-3 pr-5 pl-2 text-right font-semibold whitespace-nowrap">
+                      <span className="sr-only">Quitar</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {items.map((item, idx) => (
+                    <tr key={item.productId} className="hover:bg-canvas/40">
+                      <td className="w-px py-3.5 pr-2 pl-5 whitespace-nowrap">
+                        {item.isActive ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <span className="inline-grid size-7 place-items-center rounded-lg bg-brand-50 text-xs font-bold text-brand-deep tabular-nums">
+                              #{item.position}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busyId === item.productId || item.position <= 1}
+                              onClick={() => void handleMove(idx, -1)}
+                              aria-label={`Subir ${item.displayName || item.description}`}
+                              className="rounded border border-line px-1.5 py-0.5 text-xs font-bold text-ink hover:border-brand disabled:opacity-35"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === item.productId || item.position >= activeCount}
+                              onClick={() => void handleMove(idx, 1)}
+                              aria-label={`Bajar ${item.displayName || item.description}`}
+                              className="rounded border border-line px-1.5 py-0.5 text-xs font-bold text-ink hover:border-brand disabled:opacity-35"
+                            >
+                              ↓
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted">Inactivo</span>
+                        )}
+                      </td>
+                      <td className="max-w-0 px-2 py-3.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="relative size-11 shrink-0 overflow-hidden rounded-lg ring-1 ring-line">
+                            {item.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.imageUrl}
+                                alt=""
+                                className="size-full object-cover"
+                              />
+                            ) : (
+                              <ProductImagePlaceholder
+                                category={item.category.name}
+                                isOutOfStock={!item.isVisible}
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold text-ink">
+                              {item.displayName || item.description}
+                            </p>
+                            <p className="truncate font-mono text-xs text-muted">
+                              {item.code}
+                            </p>
+                            <p className="truncate text-[11px] text-muted lg:hidden">
+                              {item.category.name}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden w-px max-w-[160px] px-2 py-3.5 text-ink-soft lg:table-cell">
+                        <span className="block truncate">
+                          {item.category.name}
+                        </span>
+                      </td>
+                      <td className="w-px px-2 py-3.5 font-semibold whitespace-nowrap tabular-nums">
+                        {formatPrice(item.publicPrice)}
+                      </td>
+                      <td className="w-px px-2 py-3.5 whitespace-nowrap">
+                        <AdminStatusPill
+                          on={item.isVisible}
+                          onLabel="Visible"
+                          offLabel="Oculto"
+                        />
+                      </td>
+                      <td className="w-px px-2 py-3.5 whitespace-nowrap">
+                        <Toggle
+                          label={`Destacar ${item.displayName || item.description}`}
+                          checked={item.isActive}
+                          disabled={busyId === item.productId}
+                          onChange={(next) => void handleToggle(item, next)}
+                        />
+                      </td>
+                      <td className="w-px py-3.5 pr-5 pl-2 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={busyId === item.productId}
+                          onClick={() => void handleRemove(item)}
+                          aria-label={`Quitar ${item.displayName || item.description} de destacados`}
+                          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </AdminCard>
     </div>
