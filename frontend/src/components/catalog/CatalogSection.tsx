@@ -134,11 +134,11 @@ export function CatalogSection({
       setData((prev) =>
         prev
           ? {
-              ...prev,
-              items: prev.items.map((p) =>
-                p.id === productId ? { ...p, imageUrl, imageAlt } : p
-              ),
-            }
+            ...prev,
+            items: prev.items.map((p) =>
+              p.id === productId ? { ...p, imageUrl, imageAlt } : p
+            ),
+          }
           : prev
       );
     },
@@ -265,9 +265,9 @@ export function CatalogSection({
           return;
         }
         setError(
-          err instanceof ApiError
+          err instanceof ApiError && err.status < 500
             ? err.message
-            : "Ocurrió un error inesperado al consultar los productos."
+            : "No pudimos cargar los productos en este momento. Verifica tu conexión o intenta de nuevo."
         );
       })
       .finally(() => {
@@ -367,9 +367,9 @@ export function CatalogSection({
     user
       ? toggleFavorite(product.id, product)
       : requireLogin(
-          "/catalogo",
-          "Inicia sesión para guardar productos en tus favoritos."
-        );
+        "/catalogo",
+        "Inicia sesión para guardar productos en tus favoritos."
+      );
 
   const showShowcaseSections = !hasAnyFilterOrQuery && filters.page === 1;
 

@@ -30,6 +30,8 @@ export function HeroBanner({
   }, [count]);
 
   if (!current) {
+    if (!user?.isAdmin) return null;
+
     return (
       <div className="flex h-[260px] w-full flex-col items-center justify-center rounded-3xl border-2 border-dashed border-brand/40 bg-brand-50 px-6 text-center sm:h-[340px]">
         <ImagePlus className="size-8 text-brand-dark" />
@@ -39,14 +41,12 @@ export function HeroBanner({
         <p className="mt-1 text-sm text-ink-soft">
           Activa un banner en el panel de administración para mostrarlo aquí.
         </p>
-        {user?.isAdmin && (
-          <Link
-            href="/admin"
-            className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Gestionar banners
-          </Link>
-        )}
+        <Link
+          href="/admin"
+          className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Gestionar banners
+        </Link>
       </div>
     );
   }

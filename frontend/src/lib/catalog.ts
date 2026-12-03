@@ -143,7 +143,7 @@ export async function getInitialCatalogPage(
       };
     }
     const message =
-      err instanceof ApiError
+      err instanceof ApiError && err.status < 500
         ? err.message
         : "No fue posible conectar con el catálogo en este momento.";
     return {
