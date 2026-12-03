@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProductImageDialog } from "@/components/admin/ProductImageDialog";
-import { SlidersHorizontal } from "@/components/ui/Icons";
+import { SlidersHorizontal, Star } from "@/components/ui/Icons";
 import { PRODUCT_IMAGES_PERMISSION } from "@/lib/admin-images";
 import { ApiError } from "@/lib/api";
 import {
@@ -28,7 +28,9 @@ import type {
   PagedResult,
   PublicCatalogStatus,
   PublicCategory,
+  PublicFeaturedProduct,
   PublicProduct,
+  PublicSiteContent,
 } from "@/types";
 import { CatalogFreshnessNotice } from "./CatalogFreshnessNotice";
 import {
@@ -60,6 +62,12 @@ export interface CatalogSectionProps {
   initialCategories?: PublicCategory[];
   /** Estado de sincronización obtenido en el servidor desde GET /api/catalog/status (US-12). */
   initialStatus?: PublicCatalogStatus | null;
+  /** Banners públicos activos cargados en el servidor (US-18). */
+  initialBanners?: PublicSiteContent[];
+  /** Promociones públicas activas cargadas en el servidor (US-18). */
+  initialPromotions?: PublicSiteContent[];
+  /** Productos destacados activos cargados en el servidor (US-18). */
+  initialFeatured?: PublicFeaturedProduct[];
   /** Mensaje de error inicial si falló la carga SSR (no rompe la página). */
   initialError?: string | null;
   /** La URL trae un slug de categoría que ya no existe (la API respondió 400). */
@@ -82,6 +90,9 @@ export function CatalogSection({
   initialData,
   initialCategories = [],
   initialStatus = null,
+  initialBanners = [],
+  initialPromotions = [],
+  initialFeatured = [],
   initialError = null,
   initialCategoryMissing = false,
   initialFilters = DEFAULT_FILTERS,
@@ -360,9 +371,88 @@ export function CatalogSection({
           "Inicia sesión para guardar productos en tus favoritos."
         );
 
+  const showShowcaseSections = !hasAnyFilterOrQuery && filters.page === 1;
+
   return (
     <main className="mx-auto max-w-7xl px-4 pt-5 pb-20 sm:px-6 sm:pt-6 lg:px-8">
-      <HeroBanner />
+      <HeroBanner initialBanners={initialBanners} />
+
+      {showShowcaseSections && initialPromotions.length > 0 && (
+        <section
+          aria-labelledby="promotions-title"
+          className="mt-8"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <h2
+              id="promotions-title"
+              className="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
+            >
+              Promociones activas
+            </h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {initialPromotions.map((promo) => (
+              <article
+                key={promo.id}
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-sm"
+              >
+                <div>
+                  {promo.imageUrl && (
+                    <div className="mb-3 aspect-[16/9] overflow-hidden rounded-xl bg-surface-soft">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={promo.imageUrl}
+                        alt={promo.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  )}
+                  <span className="inline-flex rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand-deep">
+                    {promo.ctaText?.trim() || "Promoción"}
+                  </span>
+                  <h3 className="mt-2 text-base font-bold text-ink">
+                    {promo.title}
+                  </h3>
+                  {promo.body && (
+                    <p className="mt-1 line-clamp-3 text-sm text-ink-soft">
+                      {promo.body}
+                    </p>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {showShowcaseSections && initialFeatured.length > 0 && (
+        <section
+          aria-labelledby="featured-title"
+          className="mt-8"
+        >
+          <div className="mb-4 flex items-center gap-2">
+            <span className="inline-flex size-7 items-center justify-center rounded-lg bg-brand-50 text-brand-deep">
+              <Star className="size-4" />
+            </span>
+            <h2
+              id="featured-title"
+              className="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
+            >
+              Productos destacados
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {initialFeatured.map((entry) => (
+              <ProductCard
+                key={entry.product.id}
+                product={entry.product}
+                favorite={isFavorite(entry.product.id)}
+                onToggleFavorite={() => onHeart(entry.product)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <div
         id="catalogo-productos"

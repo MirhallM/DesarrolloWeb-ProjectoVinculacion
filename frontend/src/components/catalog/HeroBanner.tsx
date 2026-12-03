@@ -9,10 +9,16 @@ import {
   ImagePlus,
 } from "@/components/ui/Icons";
 import { useStore } from "@/lib/store";
+import type { PublicSiteContent } from "@/types";
 
-export function HeroBanner() {
+export function HeroBanner({
+  initialBanners = [],
+}: {
+  initialBanners?: PublicSiteContent[];
+}) {
   const { banners, user } = useStore();
-  const active = banners.filter((b) => Boolean(b.imageUrl));
+  const source = banners.length > 0 ? banners : initialBanners;
+  const active = source.filter((b) => Boolean(b.imageUrl));
   const [index, setIndex] = useState(0);
   const count = active.length;
   const current = count ? active[index % count] : undefined;
