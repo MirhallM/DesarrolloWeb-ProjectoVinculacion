@@ -39,8 +39,11 @@ public sealed class ProductImageProcessor
     /// <summary>Lado mínimo aceptado, en píxeles.</summary>
     public const int MinInputSide = 64;
 
-    /// <summary>Lado mayor de la imagen guardada.</summary>
+    /// <summary>Lado mayor de la imagen guardada para productos.</summary>
     public const int OutputMaxSide = 800;
+
+    /// <summary>Lado mayor de la imagen guardada para banners promocionales (US-18).</summary>
+    public const int BannerOutputMaxSide = 1600;
 
     public const int WebpQuality = 80;
 
@@ -49,12 +52,15 @@ public sealed class ProductImageProcessor
     // Limita cuántas imágenes se decodifican a la vez: cada una puede ocupar ~100 MB mientras se procesa.
     private readonly SemaphoreSlim _gate = new(2, 2);
 
-    public async Task<ProcessedImage> ProcessAsync(byte[] input, CancellationToken ct = default)
+    public Task<ProcessedImage> ProcessAsync(byte[] input, CancellationToken ct = default) =>
+        ProcessAsync(input, OutputMaxSide, ct);
+
+    public async Task<ProcessedImage> ProcessAsync(byte[] input, int outputMaxSide, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
         {
-            return Process(input);
+            return Process(input, outputMaxSide);
         }
         finally
         {
@@ -63,7 +69,7 @@ public sealed class ProductImageProcessor
     }
 
     /// <summary>Procesa la imagen. Lanza <see cref="InvalidProductImageException"/> si no se acepta.</summary>
-    public static ProcessedImage Process(byte[] input)
+    public static ProcessedImage Process(byte[] input, int outputMaxSide = OutputMaxSide)
     {
         if (input.Length == 0)
         {
@@ -107,8 +113,8 @@ public sealed class ProductImageProcessor
                 $"La imagen mide {width}×{height} px. El mínimo es {MinInputSide} px por lado.");
         }
 
-        using var decoded = Decode(codec);
-        using var resized = Resize(decoded);
+        using var decoded = Decode(codec, outputMaxSide);
+        using var resized = Resize(decoded, outputMaxSide);
         using var oriented = ApplyOrigin(resized, codec.EncodedOrigin);
 
         using var pixmap = oriented.PeekPixels();
@@ -123,14 +129,14 @@ public sealed class ProductImageProcessor
     /// Decodifica la imagen completa a sRGB. En JPEG usa el escalado nativo del decodificador (1/2, 1/4, 1/8) cuando el
     /// resultado sigue siendo mayor que la salida: lee el archivo entero, pero ocupa mucha menos memoria.
     /// </summary>
-    private static SKBitmap Decode(SKCodec codec)
+    private static SKBitmap Decode(SKCodec codec, int outputMaxSide)
     {
         var size = new SKSizeI(codec.Info.Width, codec.Info.Height);
         if (codec.EncodedFormat == SKEncodedImageFormat.Jpeg)
         {
             var longest = Math.Max(size.Width, size.Height);
-            var scaled = codec.GetScaledDimensions(Math.Min(1f, (float)OutputMaxSide / longest));
-            if (Math.Max(scaled.Width, scaled.Height) >= OutputMaxSide)
+            var scaled = codec.GetScaledDimensions(Math.Min(1f, (float)outputMaxSide / longest));
+            if (Math.Max(scaled.Width, scaled.Height) >= outputMaxSide)
             {
                 size = scaled;
             }
@@ -158,15 +164,15 @@ public sealed class ProductImageProcessor
         return bitmap;
     }
 
-    private static SKBitmap Resize(SKBitmap source)
+    private static SKBitmap Resize(SKBitmap source, int outputMaxSide)
     {
         var longest = Math.Max(source.Width, source.Height);
-        if (longest <= OutputMaxSide)
+        if (longest <= outputMaxSide)
         {
             return source.Copy();
         }
 
-        var scale = (double)OutputMaxSide / longest;
+        var scale = (double)outputMaxSide / longest;
         var width = Math.Max(1, (int)Math.Round(source.Width * scale));
         var height = Math.Max(1, (int)Math.Round(source.Height * scale));
 

@@ -16,7 +16,6 @@ export interface AdminProductsTableProps {
   loading?: boolean;
   selectedProductId?: string | null;
   onSelectProduct: (product: AdminProduct) => void;
-  onManageImage?: (product: AdminProduct) => void;
   onPageChange: (nextPage: number) => void;
   onResetFilters: () => void;
 }
@@ -67,7 +66,6 @@ export function AdminProductsTable({
   loading = false,
   selectedProductId = null,
   onSelectProduct,
-  onManageImage,
   onPageChange,
   onResetFilters,
 }: AdminProductsTableProps) {
@@ -106,17 +104,104 @@ export function AdminProductsTable({
 
   return (
     <div className="pb-6">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="bg-canvas/60 text-xs font-semibold tracking-wide text-muted uppercase">
+      {/* Vista en tarjetas para móvil (< md) sin desplazamiento horizontal */}
+      <div className="divide-y divide-line md:hidden">
+        {items.map((product) => {
+          const selected = product.id === selectedProductId;
+          const title =
+            product.displayName || product.description || "(Sin nombre)";
+
+          return (
+            <div
+              key={product.id}
+              onClick={() => onSelectProduct(product)}
+              className={`cursor-pointer space-y-3 px-4 py-4 transition ${
+                selected ? "bg-brand-50/65" : "hover:bg-canvas/45"
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <AdminProductThumbnail product={product} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-ink">{title}</p>
+                  <p
+                    className="truncate font-mono text-[11px] text-muted"
+                    title={product.description}
+                  >
+                    {product.description || "Sin descripción Aspel"}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="rounded bg-canvas px-1.5 py-0.5 font-mono whitespace-pre text-ink-soft ring-1 ring-line">
+                      {product.code}
+                    </span>
+                    <span className="truncate text-muted">
+                      {product.category.name}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="font-semibold text-ink tabular-nums">
+                    {formatPrice(product.publicPrice)}
+                  </span>
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      product.stock <= 0 ? "text-red-600" : "text-ink-soft"
+                    }`}
+                  >
+                    Exist.: {formatStock(product.stock)}
+                  </span>
+                  <AdminStatusPill
+                    on={product.isVisible}
+                    onLabel="Visible"
+                    offLabel="Oculto"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectProduct(product);
+                    }}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-brand ${
+                      selected
+                        ? "bg-brand text-white"
+                        : "border border-line bg-white text-ink hover:border-brand hover:text-brand-dark"
+                    }`}
+                  >
+                    {selected ? "Seleccionado" : "Ver"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Tabla compacta para tablet/escritorio (>= md) ajustada al ancho disponible */}
+      <div className="hidden md:block">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-canvas/60 text-[11px] font-semibold tracking-wide text-muted uppercase">
             <tr>
-              <th className="px-6 py-3 font-semibold">Producto</th>
-              <th className="px-4 py-3 font-semibold">Código CVE_ART</th>
-              <th className="px-4 py-3 font-semibold">Categoría</th>
-              <th className="px-4 py-3 font-semibold">Precio</th>
-              <th className="px-4 py-3 font-semibold">Existencia</th>
-              <th className="px-4 py-3 font-semibold">Catálogo</th>
-              <th className="px-4 py-3 text-right font-semibold">Acciones</th>
+              <th className="py-3 pr-2 pl-5 font-semibold">Producto</th>
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Código
+              </th>
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Precio
+              </th>
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Exist.
+              </th>
+              <th className="w-px px-2 py-3 font-semibold whitespace-nowrap">
+                Catálogo
+              </th>
+              <th className="w-px py-3 pr-5 pl-2 text-right font-semibold whitespace-nowrap">
+                Acciones
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -135,11 +220,11 @@ export function AdminProductsTable({
                       : "hover:bg-canvas/45"
                   }`}
                 >
-                  <td className="px-6 py-3.5">
-                    <div className="flex items-center gap-3">
+                  <td className="max-w-0 py-3 pr-2 pl-5">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <AdminProductThumbnail product={product} />
-                      <div className="min-w-0 max-w-xs">
-                        <p className="truncate font-semibold text-ink">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-ink" title={title}>
                           {title}
                         </p>
                         <p
@@ -148,25 +233,27 @@ export function AdminProductsTable({
                         >
                           {product.description || "Sin descripción Aspel"}
                         </p>
+                        <p className="truncate text-[11px] text-muted">
+                          {product.category.name}
+                        </p>
                       </div>
                     </div>
                   </td>
 
-                  <td className="px-4 py-3.5 font-mono text-xs whitespace-nowrap text-ink-soft">
-                    <span className="rounded bg-canvas px-2 py-0.5 whitespace-pre ring-1 ring-line">
+                  <td className="w-px px-2 py-3 font-mono text-xs whitespace-nowrap text-ink-soft">
+                    <span
+                      className="inline-block rounded bg-canvas px-1.5 py-0.5 align-middle whitespace-pre ring-1 ring-line"
+                      title={product.code}
+                    >
                       {product.code}
                     </span>
                   </td>
 
-                  <td className="px-4 py-3.5 whitespace-nowrap text-ink-soft">
-                    {product.category.name}
-                  </td>
-
-                  <td className="px-4 py-3.5 font-semibold whitespace-nowrap text-ink tabular-nums">
+                  <td className="w-px px-2 py-3 font-semibold whitespace-nowrap text-ink tabular-nums">
                     {formatPrice(product.publicPrice)}
                   </td>
 
-                  <td className="px-4 py-3.5 font-semibold whitespace-nowrap tabular-nums">
+                  <td className="w-px px-2 py-3 font-semibold whitespace-nowrap tabular-nums">
                     <span
                       className={
                         product.stock <= 0 ? "text-red-600" : "text-ink"
@@ -176,7 +263,7 @@ export function AdminProductsTable({
                     </span>
                   </td>
 
-                  <td className="px-4 py-3.5 whitespace-nowrap">
+                  <td className="w-px px-2 py-3 whitespace-nowrap">
                     <div title={describeVisibilityStatus(product.visibilityStatus)}>
                       <AdminStatusPill
                         on={product.isVisible}
@@ -186,35 +273,21 @@ export function AdminProductsTable({
                     </div>
                   </td>
 
-                  <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      {onManageImage && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onManageImage(product);
-                          }}
-                          className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-accent"
-                        >
-                          {product.image ? "Imagen" : "Subir"}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectProduct(product);
-                        }}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-brand ${
-                          selected
-                            ? "bg-brand text-white"
-                            : "border border-line bg-white text-ink hover:border-brand hover:text-brand-dark"
-                        }`}
-                      >
-                        {selected ? "Seleccionado" : "Ver"}
-                      </button>
-                    </div>
+                  <td className="w-px py-3 pr-5 pl-2 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectProduct(product);
+                      }}
+                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-brand ${
+                        selected
+                          ? "bg-brand text-white"
+                          : "border border-line bg-white text-ink hover:border-brand hover:text-brand-dark"
+                      }`}
+                    >
+                      {selected ? "Activo" : "Ver"}
+                    </button>
                   </td>
                 </tr>
               );
@@ -223,7 +296,7 @@ export function AdminProductsTable({
         </table>
       </div>
 
-      <div className="px-6">
+      <div className="px-5 sm:px-6">
         <Pagination
           page={page}
           pageSize={pageSize}

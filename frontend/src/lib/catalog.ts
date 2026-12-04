@@ -1,10 +1,14 @@
 import { ApiError, apiFetch } from "@/lib/api";
+import { getPublicFeaturedProducts } from "@/lib/featured";
+import { getPublicSiteContent } from "@/lib/site-content";
 import type {
   CatalogQueryParams,
   PagedResult,
   PublicCatalogStatus,
   PublicCategory,
+  PublicFeaturedProduct,
   PublicProduct,
+  PublicSiteContent,
 } from "@/types";
 
 export const DEFAULT_PAGE_SIZE = 24;
@@ -84,42 +88,71 @@ export async function getInitialCatalogPage(
   data: PagedResult<PublicProduct> | null;
   categories: PublicCategory[];
   status: PublicCatalogStatus | null;
+  banners: PublicSiteContent[];
+  promotions: PublicSiteContent[];
+  featured: PublicFeaturedProduct[];
   error: string | null;
   /** true si la API respondió 400 porque el slug de categoría de la URL ya no existe. */
   categoryMissing: boolean;
 }> {
   const categoriesPromise = getCategories().catch(() => []);
   const statusPromise = getCatalogStatus().catch(() => null);
+  const bannersPromise = getPublicSiteContent("banner").catch(() => []);
+  const promotionsPromise = getPublicSiteContent("promotion").catch(() => []);
+  const featuredPromise = getPublicFeaturedProducts().catch(() => []);
 
   try {
-    const [data, categories, status] = await Promise.all([
-      getProducts(params),
-      categoriesPromise,
-      statusPromise,
-    ]);
-    return { data, categories, status, error: null, categoryMissing: false };
+    const [data, categories, status, banners, promotions, featured] =
+      await Promise.all([
+        getProducts(params),
+        categoriesPromise,
+        statusPromise,
+        bannersPromise,
+        promotionsPromise,
+        featuredPromise,
+      ]);
+    return {
+      data,
+      categories,
+      status,
+      banners,
+      promotions,
+      featured,
+      error: null,
+      categoryMissing: false,
+    };
   } catch (err) {
-    const [categories, status] = await Promise.all([
-      categoriesPromise,
-      statusPromise,
-    ]);
+    const [categories, status, banners, promotions, featured] =
+      await Promise.all([
+        categoriesPromise,
+        statusPromise,
+        bannersPromise,
+        promotionsPromise,
+        featuredPromise,
+      ]);
     if (err instanceof ApiError && isCategoryMissing(err)) {
       return {
         data: null,
         categories,
         status,
+        banners,
+        promotions,
+        featured,
         error: null,
         categoryMissing: true,
       };
     }
     const message =
-      err instanceof ApiError
+      err instanceof ApiError && err.status < 500
         ? err.message
         : "No fue posible conectar con el catálogo en este momento.";
     return {
       data: null,
       categories,
       status,
+      banners,
+      promotions,
+      featured,
       error: message,
       categoryMissing: false,
     };

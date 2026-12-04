@@ -56,8 +56,8 @@ export function AdminProductFilters({
 
   return (
     <div className="space-y-3 border-b border-line bg-canvas/35 px-5 py-4 sm:px-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative flex-1">
+      <div className="space-y-3">
+        <div className="relative w-full">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
           <input
             type="search"

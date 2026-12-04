@@ -28,7 +28,9 @@ import type {
   PagedResult,
   PublicCatalogStatus,
   PublicCategory,
+  PublicFeaturedProduct,
   PublicProduct,
+  PublicSiteContent,
 } from "@/types";
 import { CatalogFreshnessNotice } from "./CatalogFreshnessNotice";
 import {
@@ -60,6 +62,12 @@ export interface CatalogSectionProps {
   initialCategories?: PublicCategory[];
   /** Estado de sincronización obtenido en el servidor desde GET /api/catalog/status (US-12). */
   initialStatus?: PublicCatalogStatus | null;
+  /** Banners públicos activos cargados en el servidor (US-18). */
+  initialBanners?: PublicSiteContent[];
+  /** Promociones públicas activas cargadas en el servidor (US-18). */
+  initialPromotions?: PublicSiteContent[];
+  /** Productos destacados activos cargados en el servidor (US-18). */
+  initialFeatured?: PublicFeaturedProduct[];
   /** Mensaje de error inicial si falló la carga SSR (no rompe la página). */
   initialError?: string | null;
   /** La URL trae un slug de categoría que ya no existe (la API respondió 400). */
@@ -82,6 +90,9 @@ export function CatalogSection({
   initialData,
   initialCategories = [],
   initialStatus = null,
+  initialBanners = [],
+  initialPromotions = [],
+  initialFeatured = [],
   initialError = null,
   initialCategoryMissing = false,
   initialFilters = DEFAULT_FILTERS,
@@ -123,11 +134,11 @@ export function CatalogSection({
       setData((prev) =>
         prev
           ? {
-              ...prev,
-              items: prev.items.map((p) =>
-                p.id === productId ? { ...p, imageUrl, imageAlt } : p
-              ),
-            }
+            ...prev,
+            items: prev.items.map((p) =>
+              p.id === productId ? { ...p, imageUrl, imageAlt } : p
+            ),
+          }
           : prev
       );
     },
@@ -254,9 +265,9 @@ export function CatalogSection({
           return;
         }
         setError(
-          err instanceof ApiError
+          err instanceof ApiError && err.status < 500
             ? err.message
-            : "Ocurrió un error inesperado al consultar los productos."
+            : "No pudimos cargar los productos en este momento. Verifica tu conexión o intenta de nuevo."
         );
       })
       .finally(() => {
@@ -336,7 +347,7 @@ export function CatalogSection({
     commit(DEFAULT_FILTERS, "push");
   };
 
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
   const totalCount = data?.totalCount ?? 0;
 
   const searching = hasEffectiveSearch(filters.q);
@@ -356,13 +367,76 @@ export function CatalogSection({
     user
       ? toggleFavorite(product.id, product)
       : requireLogin(
-          "/catalogo",
-          "Inicia sesión para guardar productos en tus favoritos."
-        );
+        "/catalogo",
+        "Inicia sesión para guardar productos en tus favoritos."
+      );
+
+  const showShowcaseSections = !hasAnyFilterOrQuery && filters.page === 1;
+  const showFeaturedFirst =
+    showShowcaseSections && !filters.sort && initialFeatured.length > 0;
+  const featuredIds = useMemo(
+    () => new Set(initialFeatured.map((entry) => entry.product.id)),
+    [initialFeatured]
+  );
+  const displayItems = useMemo(() => {
+    if (!showFeaturedFirst) return items;
+    return [
+      ...initialFeatured.map((entry) => entry.product),
+      ...items.filter((product) => !featuredIds.has(product.id)),
+    ];
+  }, [showFeaturedFirst, initialFeatured, items, featuredIds]);
 
   return (
     <main className="mx-auto max-w-7xl px-4 pt-5 pb-20 sm:px-6 sm:pt-6 lg:px-8">
-      <HeroBanner />
+      <HeroBanner initialBanners={initialBanners} />
+
+      {showShowcaseSections && initialPromotions.length > 0 && (
+        <section
+          aria-labelledby="promotions-title"
+          className="mt-8"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <h2
+              id="promotions-title"
+              className="text-lg font-extrabold tracking-tight text-ink sm:text-xl"
+            >
+              Anuncios activos
+            </h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {initialPromotions.map((promo) => (
+              <article
+                key={promo.id}
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-sm"
+              >
+                <div>
+                  {promo.imageUrl && (
+                    <div className="mb-3 aspect-[16/9] overflow-hidden rounded-xl bg-surface-soft">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={promo.imageUrl}
+                        alt={promo.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  )}
+                  <span className="inline-flex rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand-deep">
+                    {promo.ctaText?.trim() || "Anuncio"}
+                  </span>
+                  <h3 className="mt-2 text-base font-bold text-ink">
+                    {promo.title}
+                  </h3>
+                  {promo.body && (
+                    <p className="mt-1 line-clamp-3 text-sm text-ink-soft">
+                      {promo.body}
+                    </p>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div
         id="catalogo-productos"
@@ -463,14 +537,15 @@ export function CatalogSection({
                 setReloadNonce((n) => n + 1);
               }}
             />
-          ) : items.length > 0 ? (
+          ) : displayItems.length > 0 ? (
             <>
               <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {items.map((product, index) => (
+                {displayItems.map((product, index) => (
                   <ProductCard
                     key={product.id}
                     product={product}
                     eager={index < 4}
+                    featured={featuredIds.has(product.id)}
                     favorite={Boolean(user && isFavorite(product.id))}
                     onToggleFavorite={() => onHeart(product)}
                     onEditImage={

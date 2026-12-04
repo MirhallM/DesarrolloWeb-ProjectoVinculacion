@@ -61,7 +61,7 @@ src/
 │   ├── layout.tsx            # Root Layout de la aplicación
 │   └── page.tsx              # Página de inicio (/) que renderiza el catálogo público
 ├── components/
-│   ├── admin/                # Panel administrativo (AdminDashboard, filtros, tabla, inspector, diálogo de imágenes y avisos)
+│   ├── admin/                # Panel administrativo (AdminDashboard, filtros, tabla, inspector, imágenes, contenido del sitio y destacados)
 │   ├── auth/                 # Inicio de sesión, registro y confirmación exitosa (LoginForm, AuthSuccessModal)
 │   ├── catalog/              # Componentes del dominio de catálogo público
 │   │   ├── CatalogFreshnessNotice.tsx # Estado de última sincronización exitosa y aviso de vigencia (US-12)
@@ -74,7 +74,7 @@ src/
 │   │   └── ProductImagePlaceholder.tsx # Imagen genérica cuando imageUrl es null o falla
 │   ├── favorites/            # Mis Favoritos (FavoritesView con filtros y ConfirmRemoveFavoriteModal)
 │   ├── layout/               # Componentes estructurales (Header y SiteFooter con aviso comercial)
-│   └── ui/                   # Componentes visuales compartidos (Logo, Icons)
+│   └── ui/                   # Componentes visuales compartidos (Logo, Icons, Toggle)
 ├── lib/
 │   ├── admin-catalog.ts      # Servicios administrativos de inventario (verifyAdminAccess, getAdminProducts, resumen)
 │   ├── admin-images.ts       # Carga, texto alternativo y eliminación de imágenes de productos
@@ -82,13 +82,16 @@ src/
 │   ├── auth.ts               # Servicios de sesión (register, login, logout, me)
 │   ├── catalog.ts            # Servicios tipados (getProducts, getProductById, getCategories, getCatalogStatus)
 │   ├── favorites.ts          # Servicios tipados de favoritos (getFavorites, addFavorite, removeFavorite)
+│   ├── featured.ts           # Servicios públicos y administrativos de productos destacados (US-18)
 │   ├── image-resize.ts       # Redimensionamiento en navegador previo a subir imágenes
+│   ├── site-content.ts       # Servicios públicos y administrativos de banners y promociones (US-18)
 │   ├── store.tsx             # Contexto de interfaz (sesión hidratada, favoritos persistentes y búsqueda)
 │   └── utils.ts              # Funciones utilitarias (formatPrice en Lempiras, formatDate)
 └── types/
     ├── admin.ts              # Contratos administrativos de inventario, visibilidad y métricas
     ├── auth.ts               # Contratos de autenticación y sesión
     ├── catalog.ts            # Contratos DTO públicos que mapean las respuestas del backend .NET
+    ├── content.ts            # Contratos de banners, promociones y productos destacados (US-18)
     ├── favorites.ts          # Contratos de productos favoritos y estado de disponibilidad
     └── index.ts              # Punto único de re-exportación de tipos
 ```
