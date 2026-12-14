@@ -27,8 +27,8 @@ Aplicación web para que los clientes de Mini Super Nettes consulten el catálog
 | Base de datos de la aplicación | PostgreSQL 18 |
 | ORM | Entity Framework Core con Npgsql |
 | Sistema de origen | Aspel SAE 7.0 (SQL Server, **solo lectura**) |
-| Imágenes | Archivos en el servidor; rutas y metadatos en PostgreSQL |
-| Despliegue | Máquina virtual con Windows 11, acceso público por HTTPS |
+| Imágenes | PostgreSQL 18 (`bytea`, procesadas en WebP con SkiaSharp) |
+| Despliegue | Railway (`frontend`, `backend`, `Postgres`), acceso público por HTTPS |
 
 El frontend se comunica únicamente con la API del backend; el navegador nunca se conecta a las bases de datos. Aspel SAE es la fuente oficial de productos, precios y existencias. Un proceso automático copia esos datos a PostgreSQL, y las consultas públicas se hacen sobre esa copia.
 
@@ -196,7 +196,7 @@ Las reglas de calidad están en la **Definition of Done** de la plantilla de PR.
 | Semana 9 | Despliegue en la VM y documentación |
 | Semana 10 | Margen para correcciones, demostración y entrega académica |
 
-La planificación puede ajustarse según el avance. Las vistas del Project están documentadas en [`docs/project-views.md`](docs/project-views.md).
+La planificación puede ajustarse según el avance. El índice completo de documentación técnica, operación, administración y pruebas está en [`docs/README.md`](docs/README.md).
 
 ## Seguridad
 
@@ -204,7 +204,7 @@ La planificación puede ajustarse según el avance. Las vistas del Project está
 - Las contraseñas se almacenan con hash seguro (ASP.NET Core Identity), nunca en texto plano.
 - La conexión a Aspel SAE usa una cuenta de SQL Server con permisos de solo lectura.
 - Los puertos de PostgreSQL y SQL Server no se exponen a Internet.
-- Se respaldan la base de datos de la aplicación y la carpeta de imágenes.
+- Las imágenes se almacenan en PostgreSQL (`product_image_contents` y `site_content_image_contents`) y se procesan con SkiaSharp sin metadatos EXIF.
 
 ## Equipo
 

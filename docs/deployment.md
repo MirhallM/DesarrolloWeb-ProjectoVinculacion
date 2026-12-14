@@ -1,6 +1,8 @@
 # Despliegue en Railway
 
-Esqueleto de la aplicación en Railway (#47): frontend, backend y PostgreSQL en un mismo proyecto. Lo de producción final (dominio propio, respaldos, monitoreo) queda en US-21 (#29). La arquitectura está en [architecture.md](architecture.md).
+Despliegue de la aplicación en Railway (#47 y US-21 `#29`): `frontend`, `backend` y `Postgres` en un mismo proyecto. La arquitectura está en [architecture.md](architecture.md).
+
+> **Estado de producción:** URL definitiva HTTPS `[PENDIENTE]`, confirmación de cuenta/traspaso al negocio `[PENDIENTE]`.
 
 ## 1. Servicios
 

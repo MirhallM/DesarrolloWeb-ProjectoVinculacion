@@ -93,9 +93,9 @@ El listado siempre es paginado: la API no devuelve los aproximadamente 18.000 pr
 
 Si durante la implementación se decide que Next.js consulte la API desde el servidor para renderizar páginas, se actualizará el diagrama para reflejar ese flujo adicional.
 
-### 4.1 Imágenes de productos (US-16)
+### 4.1 Imágenes de productos y contenido del sitio (US-16 y US-18)
 
-Un administrador asigna, reemplaza o quita la imagen de un producto. Un producto sin imagen muestra la imagen genérica.
+Un administrador asigna, reemplaza o quita la imagen de un producto (`800 px`, `product_images` + `product_image_contents`) o de un banner/anuncio (`1600 px`, `site_content` + `site_content_image_contents`). Un producto sin imagen muestra la imagen genérica.
 
 ```mermaid
 sequenceDiagram
@@ -309,8 +309,8 @@ La sincronización **guarda** todos los artículos de Aspel; la **visibilidad** 
   - En cada operación administrativa el backend verifica que exista sesión autenticada (`401 auth-unauthenticated` si falta o si la cuenta fue desactivada en PostgreSQL) y que el usuario conserve actualmente el rol `Admin` en PostgreSQL (`403 auth-forbidden` si es `User` o si su rol fue revocado), además del privilegio específico cuando se usa `[RequireAdminPermission(...)]`.
   - `GET /api/admin/access` permite verificar desde el backend el acceso y los privilegios administrativos activos.
   - **Contenido del sitio y destacados (US-18):**
-    - Público: `GET /api/site-content` (banners y promociones activos dentro de su ventana de vigencia `startAt`/`endAt`, con filtro opcional `?type=banner|promotion`), `GET /api/site-content/{id}/image/{sha256}` (imagen WebP inmutable, máximo 1600 px) y `GET /api/featured` (productos destacados activos cuyo producto cumple `WhereVisible`).
-    - Administrativo: `/api/admin/site-content` (`GET`, `POST`, `PUT`, `PUT /image`, `DELETE /image`, `DELETE` con permiso `site:content:manage`) y `/api/admin/featured` (`GET`, `POST`, `PATCH /{id}`, `PUT /reorder`, `DELETE /{id}` con permiso `catalog.featured.manage`).
+    - Público: `GET /api/site-content` (banners y anuncios activos dentro de su ventana de vigencia `startAt`/`endAt`, con filtro opcional `?type=banner|promotion`), `GET /api/site-content/{id}/image/{sha256}` (imagen WebP inmutable, máximo 1600 px) y `GET /api/featured` (productos destacados activos cuyo producto cumple `WhereVisible`).
+    - Administrativo: `/api/admin/site-content` (`GET`, `POST`, `PATCH`, `PUT .../image`, `DELETE .../image`, `DELETE` con permiso `site:content:manage`) y `/api/admin/featured` (`GET`, `POST`, `PATCH /{productId}`, `PUT /order`, `DELETE /{productId}` con permiso `catalog:featured:manage`).
   - **Panel administrativo de inventario (`/admin` y `/api/admin/products`, US-17):**
     - `GET /api/admin/products` lista de forma paginada todos los productos sincronizados (incluidos ocultos e inactivos) con búsqueda por código `CVE_ART`, nombre o descripción original de Aspel y filtros por categoría, visibilidad (`all` | `visible` | `hidden`) e imagen (`hasImage`), devolviendo `Cache-Control: private, no-store`.
     - `GET /api/admin/products/{id}` expone `code`, `description`, `stock`, motivo de visibilidad e imagen administrativa (`AdminProductDto`) únicamente a cuentas `Admin`.
@@ -423,19 +423,14 @@ Los nombres de ramas y los mensajes de commit se escribirán en inglés, en min�
 
 ## 10. Pendientes
 
-- **Confirmar con el docente y el negocio** el uso de Railway en lugar de la máquina virtual con Windows 11.
-- Definir quién abre y paga la cuenta de Railway. Cómo se traspasa al terminar (qué se conserva, qué se comprueba y qué se rota) está en [deployment.md](deployment.md#8-traspaso-del-proyecto-a-la-cuenta-de-la-tienda).
-- Confirmar con el negocio que se puede instalar un agente en su red, con salida HTTPS a Internet.
-- Validar con el negocio la lista de categorías. La consulta a Aspel SAE (US-05) está implementada y probada contra una base de prueba; falta verificarla en la tienda con `sync-agent/sql/install/02` y el modo `--test`.
-- El envío por lotes está implementado en la API y en el agente (sección 5.1, US-06). US-07 se cerró sin envío incremental (ver la decisión en la sección 9): la API recalcula las reglas de catálogo y avisa de las bajas masivas. Falta la prueba en la tienda contra Railway.
-- Reintentos de lectura de SQL Server: resueltos en el agente (4 intentos con esperas de 5, 15 y 45 segundos ante fallos transitorios). Los reintentos del envío a la API también están resueltos (US-06: 4 intentos con esperas de 5, 15 y 45 segundos ante errores de red, `429` y `5xx`). La detección de desactualización en el catálogo público está resuelta en US-12 (`GET /api/catalog/status` sobre corridas `succeeded` en `sync_runs` con umbral `Sync:StaleAfterMinutes`).
-- Confirmar con el negocio quién guarda las contraseñas de `catalogo_lectura` y de la cuenta de Windows del agente.
-- Windows Server 2016 sale de soporte el 12 de enero de 2027: planificar la actualización del sistema operativo de la tienda (ver `sync-agent/README.md`).
-- Configurar las políticas de *Rate Limiting* (`CatalogSearchPolicy`) en la API de .NET.
-- Configurar Cloudflare (plan gratuito) en el dominio público para la caché de imágenes y filtrado de bots. Las URL de las imágenes (`/api/products/*/image/*`) son públicas e inmutables, así que se pueden guardar en caché sin reglas especiales.
-- Validar de extremo a extremo en Railway que el reenvío de Next.js conserva `X-Forwarded-For` hacia el backend (que ya procesa `UseForwardedHeaders` desde redes privadas) antes de activar el *Rate Limiting* por IP (#48).
-- Imágenes (US-16): quitar la columna obsoleta `product_images.image_path` en una migración posterior (se conservó para que el contenedor anterior siga funcionando durante el despliegue).
-- Al activar el *rate limiting* (#48), excluir `/api/products/*/image/*` del límite de 100 solicitudes por minuto o darle una política propia: una página del catálogo trae hasta 24 imágenes.
-- Respaldos de Railway y copia externa con `pg_dump` (US-20).
-- `Dockerfile` del backend, servicios de Railway, variables, dominio y HTTPS (US-21).
-- Confirmar la región de Railway.
+El seguimiento consolidado de limitaciones conocidas, evidencia de pruebas y trabajo pendiente vive en [testing-and-limits.md](testing-and-limits.md). En resumen respecto a la arquitectura:
+
+- Validar en la tienda contra la base real de Aspel (`sync-agent/sql/install/02` y `--test`) `[PENDIENTE]`.
+- Probar la sincronización de extremo a extremo desde la tienda contra el dominio definitivo en Railway `[PENDIENTE]`.
+- Configurar *Rate Limiting* (`CatalogSearchPolicy`, `#48`) y verificar `X-Forwarded-For` en Railway antes de activarlo (excluyendo `/api/products/*/image/*` y `/api/site-content/*/image/*`).
+- Configurar Cloudflare (plan gratuito) en el dominio público para caché de imágenes inmutables y filtrado de bots `[PENDIENTE]`.
+- Retirar la columna heredada `product_images.image_path` en una migración posterior (conservada por compatibilidad durante despliegues sin caída).
+- Evaluar cifrado en reposo (`ProtectKeysWithCertificate`) para `data_protection_keys` si en el futuro PostgreSQL saliera de la red privada.
+- Planificar la actualización de Windows Server 2016 en el servidor de la tienda (fin de soporte el 12 de enero de 2027; ver `sync-agent/README.md`).
+
+Para el detalle operativo de sincronización y errores, ver [sync-operations.md](sync-operations.md).
