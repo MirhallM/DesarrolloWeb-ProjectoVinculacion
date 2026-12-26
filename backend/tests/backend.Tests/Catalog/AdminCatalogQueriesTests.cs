@@ -225,4 +225,47 @@ public sealed class AdminCatalogQueriesTests
         Assert.Contains($"/api/admin/products/{hiddenInactiveWithImage.Id:D}/image/content?v={sha}", dtoHidden.Image.Url);
         Assert.Null(dtoHidden.Image.PublicUrl);
     }
+
+    [Fact]
+    public void WhereFeatured_y_OrderByFeaturedPosition_filtran_y_ordenan_como_la_pagina_principal()
+    {
+        var category = new Category { Id = Guid.NewGuid(), Name = "Lácteos", Slug = "lacteos", Position = 1 };
+        Product NewProduct(string code, string name) => new()
+        {
+            Id = Guid.NewGuid(),
+            Code = code,
+            Description = name.ToUpperInvariant(),
+            DisplayName = name,
+            CategoryId = category.Id,
+            Category = category,
+            PublicPrice = 10m,
+            Stock = 5m,
+            IsActive = true,
+            SyncedAt = DateTime.UtcNow,
+        };
+
+        var activeSecond = NewProduct("A-1", "Arroz");
+        var activeFirst = NewProduct("Z-1", "Zanahoria");
+        var inactive = NewProduct("B-1", "Banano");
+        var notFeatured = NewProduct("C-1", "Café");
+
+        var products = new[] { activeSecond, activeFirst, inactive, notFeatured }.AsQueryable();
+        var featured = new[]
+        {
+            new FeaturedProduct { Id = Guid.NewGuid(), ProductId = activeSecond.Id, Position = 2, IsActive = true },
+            new FeaturedProduct { Id = Guid.NewGuid(), ProductId = activeFirst.Id, Position = 1, IsActive = true },
+            new FeaturedProduct { Id = Guid.NewGuid(), ProductId = inactive.Id, Position = 1, IsActive = false },
+        }.AsQueryable();
+
+        var onlyFeatured = products
+            .WhereFeatured(featured, isFeatured: true)
+            .OrderByFeaturedPosition(featured)
+            .Select(p => p.Id)
+            .ToList();
+
+        Assert.Equal([activeFirst.Id, activeSecond.Id, inactive.Id], onlyFeatured);
+
+        var withoutFeatured = products.WhereFeatured(featured, isFeatured: false).ToList();
+        Assert.Equal(notFeatured.Id, Assert.Single(withoutFeatured).Id);
+    }
 }

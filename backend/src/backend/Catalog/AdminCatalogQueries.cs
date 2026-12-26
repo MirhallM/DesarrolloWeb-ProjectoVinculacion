@@ -144,6 +144,30 @@ public static class AdminCatalogQueries
     }
 
     /// <summary>
+    /// Filtra por pertenencia a <c>featured_products</c> (activos e inactivos): <c>true</c> deja solo los destacados
+    /// y <c>false</c> los excluye.
+    /// </summary>
+    public static IQueryable<Product> WhereFeatured(
+        this IQueryable<Product> products,
+        IQueryable<FeaturedProduct> featured,
+        bool isFeatured) =>
+        isFeatured
+            ? products.Where(p => featured.Any(f => f.ProductId == p.Id))
+            : products.Where(p => !featured.Any(f => f.ProductId == p.Id));
+
+    /// <summary>
+    /// Ordena destacados como en la página principal: primero los activos por <c>position</c>, después los inactivos.
+    /// </summary>
+    public static IQueryable<Product> OrderByFeaturedPosition(
+        this IQueryable<Product> products,
+        IQueryable<FeaturedProduct> featured) =>
+        products
+            .OrderBy(p => featured.Where(f => f.ProductId == p.Id).Select(f => f.IsActive ? 0 : 1).FirstOrDefault())
+            .ThenBy(p => featured.Where(f => f.ProductId == p.Id).Select(f => f.Position).FirstOrDefault())
+            .ThenBy(p => p.DisplayName)
+            .ThenBy(p => p.Id);
+
+    /// <summary>
     /// Ordena los resultados administrativos priorizando coincidencias exactas de código <c>CVE_ART</c> cuando se ordena por relevancia.
     /// </summary>
     public static IQueryable<Product> ApplyAdminSort(
