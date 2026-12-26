@@ -39,6 +39,7 @@ public sealed class AdminProductsController(
         [FromQuery] string? visibility = null,
         [FromQuery] bool? hasImage = null,
         [FromQuery] bool? available = null,
+        [FromQuery] bool? featured = null,
         [FromQuery] string? sort = null,
         [FromQuery] string? order = null,
         CancellationToken ct = default)
@@ -119,10 +120,20 @@ public sealed class AdminProductsController(
                 available,
                 normalizedSearch);
 
+        var featuredRows = db.FeaturedProducts.AsNoTracking();
+        if (featured is { } onlyFeatured)
+        {
+            filtered = filtered.WhereFeatured(featuredRows, onlyFeatured);
+        }
+
         var totalCount = await filtered.CountAsync(ct);
 
-        var items = await filtered
-            .ApplyAdminSort(normalizedSort, descending, normalizedSearch)
+        // Con featured=true y sin orden explícito ni búsqueda, se muestran en el orden de la página principal.
+        var ordered = featured is true && sort is null && !normalizedSearch.HasSearch
+            ? filtered.OrderByFeaturedPosition(featuredRows)
+            : filtered.ApplyAdminSort(normalizedSort, descending, normalizedSearch);
+
+        var items = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ProjectToAdminDto(images)

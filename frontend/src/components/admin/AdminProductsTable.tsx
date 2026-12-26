@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Pagination } from "@/components/catalog/Pagination";
 import { ProductImagePlaceholder } from "@/components/catalog/ProductImagePlaceholder";
 import { describeVisibilityStatus } from "@/lib/admin-catalog";
+import { Star } from "@/components/ui/Icons";
 import { formatPrice } from "@/lib/utils";
-import type { AdminProduct } from "@/types";
+import type { AdminFeaturedProduct, AdminProduct } from "@/types";
 import { AdminStatusPill } from "./AdminPrimitives";
 
 export interface AdminProductsTableProps {
@@ -15,6 +16,8 @@ export interface AdminProductsTableProps {
   totalCount: number;
   loading?: boolean;
   selectedProductId?: string | null;
+  /** Busca si un producto está destacado, para marcarlo en la tabla. */
+  featuredLookup?: (productId: string) => AdminFeaturedProduct | undefined;
   onSelectProduct: (product: AdminProduct) => void;
   onPageChange: (nextPage: number) => void;
   onResetFilters: () => void;
@@ -47,6 +50,26 @@ function AdminProductThumbnail({ product }: { product: AdminProduct }) {
   );
 }
 
+function FeaturedBadge({ entry }: { entry: AdminFeaturedProduct }) {
+  return (
+    <span
+      title={
+        entry.isActive
+          ? `Destacado en la posición #${entry.position} de la página principal`
+          : "Destacado, pero oculto de la página principal"
+      }
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+        entry.isActive
+          ? "bg-brand-50 text-brand-deep"
+          : "bg-canvas text-muted ring-1 ring-line"
+      }`}
+    >
+      <Star className="size-3" fill="currentColor" />
+      {entry.isActive ? `#${entry.position}` : "Oculto"}
+    </span>
+  );
+}
+
 function formatStock(stock: number): string {
   return stock.toLocaleString("es-HN", {
     minimumFractionDigits: Number.isInteger(stock) ? 0 : 2,
@@ -65,6 +88,7 @@ export function AdminProductsTable({
   totalCount,
   loading = false,
   selectedProductId = null,
+  featuredLookup,
   onSelectProduct,
   onPageChange,
   onResetFilters,
@@ -110,6 +134,7 @@ export function AdminProductsTable({
           const selected = product.id === selectedProductId;
           const title =
             product.displayName || product.description || "(Sin nombre)";
+          const featuredEntry = featuredLookup?.(product.id);
 
           return (
             <div
@@ -122,7 +147,10 @@ export function AdminProductsTable({
               <div className="flex items-start gap-3">
                 <AdminProductThumbnail product={product} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-ink">{title}</p>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <p className="truncate font-semibold text-ink">{title}</p>
+                    {featuredEntry && <FeaturedBadge entry={featuredEntry} />}
+                  </div>
                   <p
                     className="truncate font-mono text-[11px] text-muted"
                     title={product.description}
@@ -209,6 +237,7 @@ export function AdminProductsTable({
               const selected = product.id === selectedProductId;
               const title =
                 product.displayName || product.description || "(Sin nombre)";
+              const featuredEntry = featuredLookup?.(product.id);
 
               return (
                 <tr
@@ -224,9 +253,12 @@ export function AdminProductsTable({
                     <div className="flex min-w-0 items-center gap-2.5">
                       <AdminProductThumbnail product={product} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-ink" title={title}>
-                          {title}
-                        </p>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <p className="truncate font-semibold text-ink" title={title}>
+                            {title}
+                          </p>
+                          {featuredEntry && <FeaturedBadge entry={featuredEntry} />}
+                        </div>
                         <p
                           className="truncate font-mono text-[11px] text-muted"
                           title={product.description}

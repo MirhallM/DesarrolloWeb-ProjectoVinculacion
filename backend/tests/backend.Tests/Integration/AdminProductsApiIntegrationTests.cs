@@ -141,6 +141,34 @@ public sealed class AdminProductsApiIntegrationTests : IAsyncLifetime
         Assert.Equal(1, summary.ProductsWithoutImage);
     }
 
+    [PostgresFact]
+    public async Task Admin_filtra_destacados_en_orden_de_pagina_principal_o_por_orden_explicito()
+    {
+        var factory = CreateFactory();
+        var admin = await AdminSessionAsync(factory);
+        var seeded = await SeedAdminScenarioAsync(factory);
+
+        await using (var db = _database!.CreateContext())
+        {
+            db.FeaturedProducts.AddRange(
+                new FeaturedProduct { Id = Guid.NewGuid(), ProductId = seeded.VisibleWithImageId, Position = 2, IsActive = true },
+                new FeaturedProduct { Id = Guid.NewGuid(), ProductId = seeded.VisibleNoImageId, Position = 1, IsActive = true });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        // Sin orden explícito: orden de la página principal (position).
+        var featured = await GetFromJsonAsync<PagedResult<AdminProductDto>>(admin, "/api/admin/products?featured=true");
+        Assert.Equal(2, featured.TotalCount);
+        Assert.Equal([seeded.VisibleNoImageId, seeded.VisibleWithImageId], featured.Items.Select(p => p.Id));
+
+        // Un orden explícito tiene prioridad sobre la posición.
+        var byCode = await GetFromJsonAsync<PagedResult<AdminProductDto>>(admin, "/api/admin/products?featured=true&sort=code");
+        Assert.Equal([seeded.VisibleWithImageId, seeded.VisibleNoImageId], byCode.Items.Select(p => p.Id));
+
+        var notFeatured = await GetFromJsonAsync<PagedResult<AdminProductDto>>(admin, "/api/admin/products?featured=false");
+        Assert.Equal(seeded.HiddenWithImageId, Assert.Single(notFeatured.Items).Id);
+    }
+
     private async Task<(Guid VisibleWithImageId, Guid HiddenWithImageId, Guid VisibleNoImageId)> SeedAdminScenarioAsync(
         WebApplicationFactory<Program> factory)
     {

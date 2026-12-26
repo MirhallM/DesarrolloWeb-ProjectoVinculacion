@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { ProductImagePlaceholder } from "@/components/catalog/ProductImagePlaceholder";
-import { ImageIcon, Package, X } from "@/components/ui/Icons";
+import { ImageIcon, Package, Star, X } from "@/components/ui/Icons";
 import { describeVisibilityStatus } from "@/lib/admin-catalog";
+import { Toggle } from "@/components/ui/Toggle";
 import { formatPrice } from "@/lib/utils";
-import type { AdminProduct } from "@/types";
+import type { AdminFeaturedProduct, AdminProduct } from "@/types";
 import { AdminStatusPill } from "./AdminPrimitives";
 
 export interface AdminProductInspectorProps {
@@ -13,6 +14,107 @@ export interface AdminProductInspectorProps {
   loading?: boolean;
   onClose?: () => void;
   onManageImage?: (product: AdminProduct) => void;
+  /** Controles de destacado; se omite si el administrador no tiene `catalog:featured:manage`. */
+  featured?: AdminProductFeaturedControls;
+}
+
+export interface AdminProductFeaturedControls {
+  /** Registro en `featured_products`, o `undefined` si el producto no está destacado. */
+  entry: AdminFeaturedProduct | undefined;
+  /** Cantidad de destacados activos, para saber si se puede bajar de posición. */
+  activeCount: number;
+  busy: boolean;
+  onAdd: (product: AdminProduct) => void;
+  onRemove: (entry: AdminFeaturedProduct) => void;
+  onSetActive: (entry: AdminFeaturedProduct, nextActive: boolean) => void;
+  onMove: (entry: AdminFeaturedProduct, direction: -1 | 1) => void;
+}
+
+function FeaturedPanel({
+  product,
+  featured,
+}: {
+  product: AdminProduct;
+  featured: AdminProductFeaturedControls;
+}) {
+  const { entry, activeCount, busy } = featured;
+  const name = product.displayName || product.description;
+
+  if (!entry) {
+    return (
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => featured.onAdd(product)}
+        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-white transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
+      >
+        <Star className="size-4" />
+        Destacar en la tienda
+      </button>
+    );
+  }
+
+  const arrowClass =
+    "grid size-8 place-items-center rounded-lg border border-line bg-white text-sm font-bold text-ink transition hover:border-brand disabled:opacity-35";
+
+  return (
+    <section
+      aria-label="Producto destacado"
+      className="space-y-3 rounded-xl border border-brand/30 bg-brand-50/60 px-3.5 py-3"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-deep">
+          <Star className="size-4" fill="currentColor" />
+          {entry.isActive
+            ? `Destacado #${entry.position} de ${activeCount}`
+            : "Destacado (oculto)"}
+        </p>
+        {entry.isActive && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={busy || entry.position <= 1}
+              onClick={() => featured.onMove(entry, -1)}
+              aria-label={`Subir ${name} en destacados`}
+              className={arrowClass}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              disabled={busy || entry.position >= activeCount}
+              onClick={() => featured.onMove(entry, 1)}
+              aria-label={`Bajar ${name} en destacados`}
+              className={arrowClass}
+            >
+              ↓
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-semibold text-ink-soft">
+          Mostrar en la página principal
+        </span>
+        <Toggle
+          label={`Mostrar ${name} en la página principal`}
+          checked={entry.isActive}
+          disabled={busy}
+          onChange={(next) => featured.onSetActive(entry, next)}
+        />
+      </div>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => featured.onRemove(entry)}
+        className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-line bg-white px-3 text-xs font-bold text-ink transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+      >
+        Quitar de destacados
+      </button>
+    </section>
+  );
 }
 
 const dateFormatter = new Intl.DateTimeFormat("es-HN", {
@@ -51,6 +153,7 @@ export function AdminProductInspector({
   loading = false,
   onClose,
   onManageImage,
+  featured,
 }: AdminProductInspectorProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -152,6 +255,8 @@ export function AdminProductInspector({
             {product.image ? "Cambiar o quitar imagen" : "Asignar imagen"}
           </button>
         )}
+
+        {featured && <FeaturedPanel product={product} featured={featured} />}
 
         <dl className="space-y-3 text-sm">
           <div className="flex items-start justify-between gap-3 rounded-xl bg-canvas/70 px-3.5 py-2.5">

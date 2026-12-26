@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "@/components/ui/Icons";
+import { Search, Star, X } from "@/components/ui/Icons";
 import type {
   AdminCategory,
   AdminProductSortField,
@@ -13,6 +13,8 @@ export interface AdminInventoryFilterState {
   visibility: AdminVisibilityFilter;
   imageFilter: "all" | "with-image" | "without-image";
   sort: AdminProductSortField | "default";
+  /** Muestra solo los productos destacados, en el orden de la página principal. */
+  featuredOnly: boolean;
 }
 
 export const DEFAULT_ADMIN_FILTER_STATE: AdminInventoryFilterState = {
@@ -21,6 +23,7 @@ export const DEFAULT_ADMIN_FILTER_STATE: AdminInventoryFilterState = {
   visibility: "all",
   imageFilter: "all",
   sort: "default",
+  featuredOnly: false,
 };
 
 export interface AdminProductFiltersProps {
@@ -28,6 +31,11 @@ export interface AdminProductFiltersProps {
   categories: AdminCategory[];
   totalCount: number;
   loading?: boolean;
+  /**
+   * Cantidad actual de productos destacados. Si se omite (sin permiso `catalog:featured:manage`),
+   * no se muestra el filtro de destacados.
+   */
+  featuredCount?: number;
   onChange: (next: AdminInventoryFilterState) => void;
   onReset: () => void;
 }
@@ -41,6 +49,7 @@ export function AdminProductFilters({
   categories,
   totalCount,
   loading = false,
+  featuredCount,
   onChange,
   onReset,
 }: AdminProductFiltersProps) {
@@ -49,7 +58,8 @@ export function AdminProductFilters({
     filters.category !== "" ||
     filters.visibility !== "all" ||
     filters.imageFilter !== "all" ||
-    filters.sort !== "default";
+    filters.sort !== "default" ||
+    filters.featuredOnly;
 
   const selectClass =
     "h-10 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink outline-none transition hover:border-brand focus:border-brand focus:ring-4 focus:ring-brand/15";
@@ -82,6 +92,41 @@ export function AdminProductFilters({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {featuredCount !== undefined && (
+            <button
+              type="button"
+              aria-pressed={filters.featuredOnly}
+              onClick={() =>
+                onChange({ ...filters, featuredOnly: !filters.featuredOnly })
+              }
+              title={
+                filters.featuredOnly
+                  ? "Mostrar todo el inventario"
+                  : "Mostrar solo los productos destacados"
+              }
+              className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-brand ${
+                filters.featuredOnly
+                  ? "border-brand bg-brand text-white"
+                  : "border-line bg-white text-ink hover:border-brand"
+              }`}
+            >
+              <Star
+                className="size-4"
+                fill={filters.featuredOnly ? "currentColor" : "none"}
+              />
+              Destacados
+              <span
+                className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-xs font-bold tabular-nums ${
+                  filters.featuredOnly
+                    ? "bg-white/20 text-white"
+                    : "bg-brand-50 text-brand-deep"
+                }`}
+              >
+                {featuredCount}
+              </span>
+            </button>
+          )}
+
           <select
             value={filters.category}
             onChange={(e) =>
@@ -144,7 +189,9 @@ export function AdminProductFilters({
             <option value="default">
               {filters.search.trim().length > 0
                 ? "Más relevantes"
-                : "Nombre A–Z"}
+                : filters.featuredOnly
+                  ? "Orden en la tienda"
+                  : "Nombre A–Z"}
             </option>
             <option value="code">Código CVE_ART</option>
             <option value="stock">Existencia</option>

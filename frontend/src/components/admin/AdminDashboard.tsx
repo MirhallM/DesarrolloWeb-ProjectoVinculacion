@@ -10,7 +10,6 @@ import {
   LogOut,
   Package,
   RefreshCw,
-  Star,
   X,
 } from "@/components/ui/Icons";
 import { Logo } from "@/components/ui/Logo";
@@ -46,13 +45,16 @@ import {
   DEFAULT_ADMIN_FILTER_STATE,
   type AdminInventoryFilterState,
 } from "./AdminProductFilters";
-import { AdminProductInspector } from "./AdminProductInspector";
-import { AdminFeaturedSection } from "./AdminFeaturedSection";
+import {
+  AdminProductInspector,
+  type AdminProductFeaturedControls,
+} from "./AdminProductInspector";
+import { useAdminFeaturedProducts } from "./useAdminFeaturedProducts";
 import { AdminProductsTable } from "./AdminProductsTable";
 import { AdminSiteContentSection } from "./AdminSiteContentSection";
 import { ProductImageDialog } from "./ProductImageDialog";
 
-type AdminSectionId = "products" | "content" | "featured";
+type AdminSectionId = "products" | "content";
 
 const NAV_ITEMS: {
   id: AdminSectionId;
@@ -70,12 +72,6 @@ const NAV_ITEMS: {
       label: "Banners y anuncios",
       icon: <ImageIcon className="size-[18px]" />,
       permission: SITE_CONTENT_PERMISSION,
-    },
-    {
-      id: "featured",
-      label: "Productos destacados",
-      icon: <Star className="size-[18px]" />,
-      permission: FEATURED_PRODUCTS_PERMISSION,
     },
   ];
 
@@ -130,6 +126,7 @@ export function AdminDashboard() {
   const [imageTarget, setImageTarget] = useState<AdminProduct | null>(null);
   const [feedback, setFeedback] = useState<AdminFeedback | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [featuredVersion, setFeaturedVersion] = useState(0);
 
   const userId = user?.id ?? null;
   const isCandidateAdmin = Boolean(user?.isAdmin);
@@ -186,6 +183,18 @@ export function AdminDashboard() {
   const canManageImages =
     isAuthorizedAdmin &&
     (accessState?.permissions.includes(PRODUCT_IMAGES_PERMISSION) ?? false);
+  const canManageFeatured =
+    isAuthorizedAdmin &&
+    (accessState?.permissions.includes(FEATURED_PRODUCTS_PERMISSION) ?? false);
+
+  // Destacados (US-18) se administran dentro de «Productos e imágenes»: la ficha permite destacar,
+  // ordenar, ocultar o quitar, y el filtro «Destacados» del inventario muestra cuántos hay.
+  const featured = useAdminFeaturedProducts({
+    enabled: canManageFeatured,
+    refreshKey: refreshNonce,
+    onFeedback: setFeedback,
+    onChanged: () => setFeaturedVersion((n) => n + 1),
+  });
 
   // Carga el resumen real y las categorías con conteos una vez confirmada la autorización administrativa.
   useEffect(() => {
@@ -223,6 +232,9 @@ export function AdminDashboard() {
     return () => clearTimeout(timer);
   }, [filters.search]);
 
+  // Con el filtro de destacados activo, la lista cambia al agregar, quitar u ordenar destacados.
+  const featuredListVersion = filters.featuredOnly ? featuredVersion : 0;
+
   // Consulta paginada real del inventario administrativo ante cambios de filtros, página o recarga.
   useEffect(() => {
     if (!isAuthorizedAdmin) return;
@@ -243,6 +255,7 @@ export function AdminDashboard() {
         category: filters.category || undefined,
         visibility: filters.visibility,
         hasImage,
+        featured: filters.featuredOnly ? true : undefined,
         sort: filters.sort === "default" ? undefined : filters.sort,
       },
       { signal: controller.signal }
@@ -273,6 +286,8 @@ export function AdminDashboard() {
     filters.visibility,
     filters.imageFilter,
     filters.sort,
+    filters.featuredOnly,
+    featuredListVersion,
     refreshNonce,
   ]);
 
@@ -430,6 +445,22 @@ export function AdminDashboard() {
       !item.permission ||
       (accessState?.permissions.includes(item.permission) ?? false)
   );
+  const inspectorFeatured: AdminProductFeaturedControls | undefined =
+    canManageFeatured &&
+    selectedProduct &&
+    !featured.loading &&
+    !featured.loadError
+      ? {
+          entry: featured.find(selectedProduct.id),
+          activeCount: featured.activeCount,
+          busy: featured.busyId === selectedProduct.id,
+          onAdd: (product) => void featured.add(product),
+          onRemove: (entry) => void featured.remove(entry),
+          onSetActive: (entry, next) => void featured.setActive(entry, next),
+          onMove: (entry, direction) =>
+            void featured.move(entry.productId, direction),
+        }
+      : undefined;
   const currentNav =
     visibleNavItems.find((item) => item.id === section) ?? visibleNavItems[0];
 
@@ -521,8 +552,9 @@ export function AdminDashboard() {
                 Gestión de productos e imágenes
               </h1>
               <p className="mt-1.5 text-sm text-muted">
-                Consulta códigos y existencias internas de Aspel SAE y asigna o
-                reemplaza las fotografías del catálogo.
+                Consulta códigos y existencias internas de Aspel SAE, asigna o
+                reemplaza las fotografías del catálogo y elige los productos
+                destacados de la tienda.
               </p>
             </div>
 
@@ -602,10 +634,6 @@ export function AdminDashboard() {
                 onContentChanged={() => void reloadBanners()}
               />
             </div>
-          ) : section === "featured" ? (
-            <div className="mt-8">
-              <AdminFeaturedSection onFeedback={setFeedback} />
-            </div>
           ) : (
             <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_360px]">
               <AdminCard
@@ -617,6 +645,11 @@ export function AdminDashboard() {
                   categories={categories}
                   totalCount={productsData?.totalCount ?? 0}
                   loading={productsLoading || !productsData}
+                  featuredCount={
+                    canManageFeatured && !featured.loading && !featured.loadError
+                      ? featured.items.length
+                      : undefined
+                  }
                   onChange={handleFiltersChange}
                   onReset={handleResetFilters}
                 />
@@ -643,6 +676,7 @@ export function AdminDashboard() {
                     totalCount={productsData?.totalCount ?? 0}
                     loading={productsLoading || !productsData}
                     selectedProductId={selectedProduct?.id ?? null}
+                    featuredLookup={canManageFeatured ? featured.find : undefined}
                     onSelectProduct={handleSelectProduct}
                     onPageChange={handlePageChange}
                     onResetFilters={handleResetFilters}
@@ -661,6 +695,7 @@ export function AdminDashboard() {
                   onManageImage={
                     canManageImages ? handleOpenImageDialog : undefined
                   }
+                  featured={inspectorFeatured}
                 />
               </div>
             </div>
@@ -694,6 +729,7 @@ export function AdminDashboard() {
                     onManageImage={
                       canManageImages ? handleOpenImageDialog : undefined
                     }
+                    featured={inspectorFeatured}
                   />
                 </div>
               </div>
