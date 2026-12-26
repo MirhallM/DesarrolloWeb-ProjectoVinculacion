@@ -84,6 +84,8 @@ export interface AdminProductQueryParams {
   visibility?: AdminVisibilityFilter;
   hasImage?: boolean;
   available?: boolean;
+  /** `true`: solo productos destacados (en orden de la página principal si no hay `sort`); `false`: los excluye. */
+  featured?: boolean;
   sort?: AdminProductSortField;
   order?: SortDirection;
 }

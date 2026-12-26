@@ -52,6 +52,9 @@ export function getAdminProducts(
   if (params.available !== undefined) {
     searchParams.set("available", String(params.available));
   }
+  if (params.featured !== undefined) {
+    searchParams.set("featured", String(params.featured));
+  }
   if (params.sort) {
     searchParams.set("sort", params.sort);
   }
